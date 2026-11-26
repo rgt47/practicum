@@ -4,6 +4,14 @@ readability plan, expert reviews, and LLM-section review 2026-10-09*
 
 ## Revision note
 
+**2026-11-26 09:57 PST, first critical review.** Added Part 14, the
+plan from `docs/review-1/REVIEW.md`: a read-only referee review of
+the book at HEAD by eleven agents (294 findings, 9 blocking), with
+new house rules 16 to 19, Phases L to S, and decisions 25 to 31
+(resolved the same day, all as recommended). Decisions 16, 22, and 23
+are reopened and amended there explicitly. Parts 1 to 13 are
+unchanged.
+
 **Map of this document.** Findings 1 to 10 and Phases A to D are the
 September structural plan and its implementation record. Findings 11
 to 23 come from the October reading pass, Finding 24 from a review of
@@ -81,7 +89,7 @@ approachable, and memorable for that audience.
 on a mechanical scan of the 38 content files in `analysis/report/`,
 measured against the evidence base assembled for the blog post 'What
 Makes an Open Textbook Work'
-(`~/prj/ryyblog/posts/pub-open-textbook-guidebook/`). The proxies used
+(`~/prj/web/ryyblog/posts/pub-open-textbook-guidebook/`). The proxies used
 were whether students can practice with feedback, whether the book is
 navigable and assignable in pieces, whether it is legally and
 practically adoptable, and whether it presents anything to look at.
@@ -3355,6 +3363,215 @@ comes from `grep -c '^    - part:' _quarto.yml`. Rerunning these after
 Phase C converts display blocks to chunks will move the code-bearing
 count, so re-measure rather than treating 170 as fixed.
 
+
+## Part 14. Plan from the first critical review (2026-11-26)
+
+### 14.1 Source and parameters
+
+This part turns the action plan of `docs/review-1/REVIEW.md` into
+phases. The review was a read-only referee review of the book at HEAD
+(`89a87a5`), run as Stage R of the `review_textbook` workflow; its
+prompt is `docs/review-1-prompt.md`, and the eleven agents' raw
+reports are in `docs/review-1/raw/`. Finding IDs below (R1-NNN) refer
+to that review; G1 to G11 are its global findings.
+
+| Parameter | Setting (author, 2026-11-26) |
+|---|---|
+| Scope | Critical review, then plan |
+| Primary audience | First-year MS students in biostatistics or data science, and entry-level data science engineers; the material is new to them and to some of their supervisors, who may be skeptical |
+| Course format | Two quarters with a one-quarter core path |
+| R library for renders | Local library (`RENV_CONFIG_AUTOLOADER_ENABLED=FALSE`) |
+| Viewpoints | First-year MS student; skeptical biostatistics PI; senior pharmaceutical referee |
+| Goals | Persuasion first; accessible to true novices; accurate and current as of November 2026; usable for the course and for self-study |
+| Settled before the review | Author-tool positioning (decisions 5 and 22): compliance checked only |
+
+### 14.2 What the review found
+
+Summary only; the evidence is in the review. 294 findings: 9
+blocking, 108 major, 177 minor. Every quote was checked against the
+source by script (307 of 307 found), and all nine blocking findings
+were re-checked by the lead.
+
+1. The October Tier 1 corrections held (17, 18, 02b, 03). The new
+   defects sit in text written on 9 to 11 October in Phases H, I,
+   and K, after the expert reviews read the book, and never given an
+   independent correctness read (house rule 14 is still outstanding).
+2. Typed verdicts drift from the computed numbers beside them (G1):
+   06, 16, 23, 24, 25b, 10.
+3. The capstone cannot be completed as written (R1-262, R1-263,
+   R1-265, R1-264).
+4. Governance rules stop short of the code and the daily habits
+   (G6): the 25c deposit manifest, Habit 3's daily push, LLM
+   accounts and agents, the ADNI image.
+5. The core path is not self-contained and the first two weeks fail a
+   novice (G2, G5): no repository instructions before 04b, admin
+   rights assumed, Windows `PATH` and line endings.
+6. The opening persuades late and on two old cases; the Duke case
+   omits the ORI misconduct finding; the PI's objection 'I published
+   without this' is unanswered (G3). Data science readers are never
+   addressed (G4).
+7. Currency drift is concentrated in GitHub Actions, the EU AI Act,
+   OSTP, Rtools, and `ellmer` (G8); apparatus ships unfinished
+   (instructor guide, credits TODO, glossary links; G9); industry QC
+   practice is thin (G10).
+8. Length matches the Part 13.4 projection (1,343 pages); volume page
+   counts at HEAD were not re-measured after the November moves
+   (G11).
+
+### 14.3 New house rules
+
+16. **Assert every verdict on a computed number** [book's own
+    principle; G1]. A sentence that judges a computed value (unbiased,
+    clears 3:1, fits well, pre-specified, inconclusive) has a hidden
+    `stopifnot()` beside it that fails the render if the value stops
+    supporting the sentence. When output and verdict disagree, change
+    the sentence, never the seed or the replicate count (decision 18).
+17. **Independent correctness read before new material ships**
+    [G1 origin analysis]. Every section added or rewritten since
+    2026-10-09 gets one reader other than its writer, checking
+    claims, not voice, before the book is next assigned. This applies
+    house rule 14 to all new material, not only the six statistical
+    and compliance chapters.
+18. **Run the core path on a clean account** [G5]. Before each term,
+    one person follows the core path from 'Day zero' to week 4 on a
+    clean, non-admin Windows account and a clean macOS account, and
+    logs every failure.
+19. **No undated hedge** [strengthens house rule 9; G8]. 'As of this
+    writing', 'recently', 'currently', and bare years in arguments
+    are replaced by an 'As of YYYY-MM' date or removed. Fast-moving
+    facts (Actions versions, model IDs, regulation status) live only
+    in dated boxes or Appendix H.
+
+### 14.4 Phases
+
+Dependency-ordered. Each phase is one branch and one commit, verified
+by a clean full render (HTML and PDF: no warnings, no
+`quarto-unresolved-ref` or `citation-missing`, no literal entities),
+with frozen chunks of every touched chapter re-executed (delete that
+chapter's `_freeze` entry) so the render shows the code runs.
+Estimates assume one author working with assistance.
+
+**Phase L. Correctness and governance (about 6 to 9 days).** Fix
+before the book is next assigned. Independent of every decision
+below except where marked.
+
+| Group | Findings | Action |
+|---|---|---|
+| Blocking | R1-022, R1-045, R1-094, R1-133, R1-165, R1-261, R1-262, R1-263, R1-265 | As proposed in each finding; R1-045 depends on decision 29 for where the repository instructions live; R1-262 and R1-263 depend on decision 30 |
+| Governance (G6) | R1-065, R1-090, R1-091, R1-092, R1-146, R1-230, R1-291, R1-168 | Add the protected-data rule at the point of action: Habit 3, the LLM account table, agent sandboxing away from `.Renviron` and raw data, `btw`, the crosswalk seed, the ADNI image, the Shiny table, the BAA answer |
+| HF-HOME consistency (G7) | R1-137, R1-180, R1-240, R1-155, R1-063 | Write a one-page HF-HOME fact sheet (design, blinding, estimand, primary estimator, timeline, MCID or its absence) generated from the SAP; anchor the tipping point to the primary estimator in 17 and 18 together; fix the memo, timeline, and IPW label against it |
+| Other correctness | R1-264, R1-006, R1-189, R1-176, R1-116, R1-225, R1-201, R1-198, R1-216 | Capstone milestone order; load project code in every CI recipe; disclose and list `zzpower` or replace it in executed chunks; `sapply()`; ADNI window; eCTD folders; Part 11 scope guidance; the 23 verdict |
+
+Pages: about +3. Second readers for 02b, 17, 18, 19, 25c, and 25
+(house rules 14 and 17) before the phase is closed.
+
+**Phase M. Verdict assertions (about 2 days; with or right after L).**
+House rule 16 across the book: grep for verdict words beside inline
+R (`unbiased`, `consistent with`, `clears`, `fits`, `pre-specified`,
+`inconclusive`, `no evidence`) and add an assertion to each; replace
+the hand-typed `devtools::check()` transcript in 10 with real output
+(R1-087). Add a manuscript test that fails on a typed verdict in a
+chunk-adjacent paragraph without an assertion, if one can be written
+without false alarms; otherwise a checklist item. Pages: 0.
+
+**Phase N. Core path and Day zero (about 5 to 8 days, plus a
+clean-machine test).** Depends on decisions 25, 26, and 29. Make the
+core self-contained (R1-014 and its five chapter-level findings;
+R1-096); place 14b; record the November core change; relabel or move
+Volume 3 per decision 26 and re-measure the three volumes. Write the
+Day zero material (R1-045, R1-049, R1-057, R1-052 with a
+`.gitattributes` for the data, R1-061, R1-073, R1-053, R1-046, R1-044).
+Run house rule 18 on the result. Pages: about +12.
+
+**Phase O. Persuasion and audience (about 4 to 6 days).** Depends on
+decision 27. Landing page and preface opening with a case (R1-003,
+R1-004); four opening cases from the review's case bank (B5, B8, B10,
+B13), each re-opened at its primary source before printing (R1-024);
+a short 'Answering your supervisor' section covering all four
+objections, including 'tools change' answered by 'the concepts are
+older than the tools' (R1-027, R1-028, R1-009, R1-021); a supervisor
+script a first-year student can use (R1-023); the data science bridges
+of review Section 2 (R1-001, R1-040, R1-073). Pages: about +8.
+
+**Phase P. Currency sweep (about 3 to 4 days).** First confirm the
+two secondary-source items at their primary sources (the OSTP repeal,
+R1-005; the EU AI Act Omnibus, R1-255, against the Official Journal);
+print neither until confirmed. Then GitHub Actions (current checkout
+major by SHA, workflow lockfiles; R1-190, R1-219, R1-191), Rtools
+(R1-053), the canonical Dockerfile's R version against the lockfile
+(R1-075), purrr transcripts in 14b, CONSORT 2025 in 17, E6(R3) Annex 2,
+`chat_claude()` status in H and G, and house rule 19 across the twelve
+undated hedges. Pages: about +1.
+
+**Phase Q. Apparatus (about 4 to 5 days).** Depends on decision 31.
+Instructor guide (R1-281, R1-282, R1-283); credits TODO (R1-292);
+glossary entries and links (R1-278), acronym expansion per chapter
+(R1-098), the 'CI' collision; Appendix E (R1-276, R1-277), including
+`zzrctsim` per decision 28; the citation URL. Pages: about -30 if the
+revision notes leave the book.
+
+**Phase R. Industry practice (about 3 to 4 days; SAS output needs SAS
+OnDemand).** Risk-based QC tiers beside double programming (R1-196);
+PROC COMPARE and cross-language QC with `diffdf` (R1-209); the
+baseline covariate in the trial MMRM; a runnable `tern` example or an
+honest 'sketch' label. Pages: about +6.
+
+**Phase S. Minor findings and closure (about 8 to 12 days).** The
+remaining minor findings, chapter by chapter, in batches of about
+eight chapters; then a pilot of the core path with two or three
+students (house rule 12) and human expert re-review of the corrected
+statistical and compliance chapters before any catalog listing
+(decision 8). Pages: about 0.
+
+**Totals.** About 35 to 50 working days. Net pages about +0 to +5 if
+Phase Q moves the revision notes out, about +30 otherwise.
+
+### 14.5 What not to do
+
+- Do not reseed or change replicate counts to make an old sentence
+  true (decision 18; house rule 16).
+- Do not print the OSTP repeal or the EU AI Act Omnibus dates from
+  secondary sources.
+- Do not edit `analysis/report-vol*/`; they are generated by
+  `tools/build-volumes.py`.
+- Do not start another book-wide voice pass. The review found the
+  register adequate; the defects are of correctness and consistency.
+- Do not add chapters. Every addition in Phases N, O, and R enters as
+  a section or a page of front matter, paired with a cut where one is
+  available (decision 13's rule).
+- Do not treat a frozen render as evidence that code runs; re-execute
+  touched chapters.
+
+### 14.6 Decisions for the author (resolved 2026-11-26)
+
+Numbered from 25. Options with the recommendation first. **The author
+accepted option (a), the recommendation, on all seven decisions on
+2026-11-26.** Decisions 16, 22, and 23 are amended accordingly: the
+core list now also records the November shell-to-compendium change
+(25); Volume 3 is retitled rather than restructured (26); and the
+`zzrctsim` feature of decision 22 is implemented after `rsimsum` (28).
+The options are retained as the record of what was weighed.
+
+| # | Decision | Options | Recommendation |
+|---|---|---|---|
+| 25 | Core self-containment (reopens 16) | (a) Move 03's intake section and 'three registers' (about 1,500 words) into 01-why and drop 03 from core prerequisites; list 14b among first-quarter chapters outside the core; record the November shell-to-compendium change. (b) Add 03 to the core in place of 23 or 25b. (c) Keep the core; relabel the cards' prerequisites as 'helpful'. | (a): it keeps the core at twenty chapters and 03 whole for the second quarter, and fixes the dependency instead of hiding it |
+| 26 | Volume 3 holds four core chapters (reopens 23) | (a) Retitle Volume 3 and its about page so it no longer reads as a pharmaceutical supplement. (b) Move the four core chapters to Volume 1 and re-measure. (c) Leave as is. | (a): cheap and honest; (b) only if a printed Volume 1 must carry the whole core |
+| 27 | Audience framing (open tension) | (a) Keep the focus and add bridges, including a subtitle that names data science. (b) Bridges without changing the subtitle. (c) Narrow the stated audience to biostatistics. | (a): two agents reached it independently, and the subtitle is the first signal a data science reader sees |
+| 28 | `zzrctsim` (reopens 22) | (a) Implement: teach `rsimsum` first in 06, then a short tested-alternative aside for `zzrctsim` after the planned MCSE cross-check, and add it to Appendix E. (b) Withdraw the feature and record why; teach `rsimsum` only. | (a): the validation recorded in 13.6 exists, and it is about 400 words; choose (b) if the MCSE cross-check is not done in time |
+| 29 | Where Day zero lives | (a) A short 'Before you start' page ahead of Part II: get the repository, one tested path per platform including no-admin, Windows `PATH`, `gh`, Docker and its licensing. (b) Expand 04-workstation. (c) A new appendix. | (a): the first page a reader needs should not be inside the fifth chapter or at the back |
+| 30 | Capstone deposit route | (a) Public repository with a de-identified release and synthetic stand-in for `demographics.csv`; the deposit rebuilds from the release, not from raw. (b) Private repository with a manual Zenodo sandbox upload of a release archive. (c) Drop the deposit milestone. | (a): it makes milestone 10's 'rebuild from the DOI' achievable and teaches the release-versus-raw distinction the book argues for |
+| 31 | Instructor guide | (a) Rewrite as a guide (schedule, setup week, assessment, policy on printed keys) and move the revision notes to `docs/` in the repository. (b) Trim the to-dos only. | (a): the revision log serves the author, not an adopting instructor, and removes about 30 pages |
+
+### 14.7 Limitations
+
+- The review's three viewpoints were simulated by AI agents. Human
+  statistical, regulatory, and student readers remain outstanding.
+- 280 of the 294 findings rest on their agent's reading, checked only
+  by quote match; Phase S should expect some to be wrong.
+- Effort and page estimates are projections from the measured density
+  of about 210 words a page, not measurements.
+- The render used for the review was a structural check with frozen
+  chunks; no book code was re-executed.
 
 ## Principal sources
 
