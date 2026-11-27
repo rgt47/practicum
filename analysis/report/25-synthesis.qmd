@@ -119,22 +119,31 @@ home-health visit within a week of discharge reduce 30-day
 readmission or death, and should the health system pay for it?
 You deliver seven artifacts:
 
-1. **A compendium** in a private Git repository, with the five
-   pillars (@sec-zzcollab-pillars), the raw files copied in
-   unchanged, and a log in the README of each use of a language
-   model and how its output was checked.
+1. **A compendium** in a public Git repository, with the five
+   pillars (@sec-zzcollab-pillars) and a log in the README of
+   each use of a language model and how its output was checked.
+   The raw data files sit unchanged in
+   `analysis/data/raw_data/hfhome/` of your local copy, and
+   `.gitignore` excludes them with the pattern
+   `analysis/data/raw_data/**/*.csv`. Two files there are
+   committed. The codebook, `analysis/data/raw_data/hfhome/README.md`,
+   is documentation, not data, and the deposit needs it. The
+   checksum file, `analysis/data/raw-checksums.sha256`, sits
+   outside `raw_data/` and records the SHA-256 of each raw file.
 2. **A statistical analysis plan (SAP)** and a data management
    and sharing plan (DMSP), tagged before any code reads the
    outcome file.
 3. **A derived analysis dataset** rebuilt by one command from
-   the raw files, and a de-identified release of it.
+   the raw files, and a de-identified release of it, committed
+   to the repository. The report is computed from the release.
 4. **A test suite** in `inst/tinytest/`, run by continuous
    integration (CI) on every push.
 5. **A report** in Quarto in which every number is computed.
 6. **A one-page memo** to the PI and a **response** to the
    reviewer of your deposit.
-7. **A deposit**: a tagged release archived with a digital object
-   identifier (DOI).
+7. **A deposit**: a tagged release of the repository, holding
+   the code, the environment, and the de-identified release but
+   no raw file, archived with a digital object identifier (DOI).
 
 Work in the Zenodo sandbox (`sandbox.zenodo.org`) rather than the
 production service. The sandbox issues test DOIs, and a
@@ -142,9 +151,45 @@ synthetic classroom dataset does not belong in the permanent
 scholarly record. Everything else is real. The data are
 synthetic, but `demographics.csv` contains direct identifiers in
 the form real ones take. You handle it as protected health
-information. That is, it never leaves the compendium, never
-enters a prompt to a language model (@sec-ai-governance), and
-never appears in the deposit.
+information. That is, it never leaves your local compendium,
+never enters a prompt to a language model (@sec-ai-governance),
+and never appears in the repository or the deposit. The other
+raw files stay out of Git too. `crf_export.csv` carries birth
+dates, and the baseline, randomization, visit, and outcome files
+carry calendar dates, so the deposit check of @sec-federal would
+refuse them. The pipeline therefore
+has two entry points. The full rebuild runs from the raw files
+to the release on your own machine, and you document it in the
+README. The public rebuild runs from the committed release to
+the report, and it is the one a reader of your deposit can run.
+
+The repository is public because the deposit route requires it:
+GitHub's documentation states that Zenodo can access only public
+repositories (as of 2026-11). A public repository is acceptable
+here for two reasons. Nothing in it is a raw file, and the
+release it carries is derived from synthetic data, which
+@sec-federal allows in an open repository. The release is still
+participant-level, so the deposit check of @sec-federal, which
+keeps participant-level files out of open repositories, would
+refuse it; the synthetic origin of the data is the only reason
+it may go open here. With real PHI,
+neither would hold. The raw files would not be pushed to GitHub
+or processed by hosted CI at all; your institution's approved
+storage replaces both. The participant-level release would go to
+a controlled-access repository, and the open deposit would carry
+the code and a synthetic stand-in.
+
+Zenodo's guide to its GitHub integration describes the route.
+Connect your GitHub account to your Zenodo account, switch the
+repository on in Zenodo's list of GitHub repositories, and
+publish a GitHub release; Zenodo then archives the release and
+issues a DOI. Follow it on `sandbox.zenodo.org`. If the
+integration does not offer your repository there, use Zenodo's
+manual route instead: make one ZIP file of the tagged tree with
+`git archive --format=zip v1.0 -o hfhome-v1.0.zip`, upload it to
+a new sandbox record, and set the resource type to Software.
+Either way the archive is built from the tagged commit, and the
+raw files, never committed, are not in it.
 
 ::: {.callout-warning title='Pitfall'}
 **The codebook has already told you the answer.** The README
@@ -159,9 +204,9 @@ pre-specify anything.
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
-**Question.** Why does the brief require the raw files to be
-committed unchanged, when the clean tables beside the export
-would save a week of work?
+**Question.** Why does the brief require you to start from the
+raw files, kept unchanged and checksummed, when the clean tables
+beside the export would save a week of work?
 
 **Answer.** Habit 2 treats the raw export as evidence and
 everything after it as a build product. The clean tables are the
@@ -185,15 +230,16 @@ met, not when the work feels finished.
 | Milestone | Deliverable | Taught in | Habits | Done when |
 |---|---|---|---|---|
 | 1. Intake | `intake.md`: the question in one sentence, the decision it informs, the estimand, and the scope of work | @sec-team-science-intake, @sec-team-science-sow | 5, 11 | The PI (or the instructor) signs off on the question as written |
-| 2. Scaffold | Private repository with the five pillars; raw files committed with checksums | @sec-zzcollab, @sec-renv, @sec-docker, @sec-git-solo | 1, 2, 3, 4 | The audit of @sec-zzcollab-audit passes and `raw_data/` matches its recorded checksums |
+| 2. Scaffold | Public repository with the five pillars; raw data files in `raw_data/`, excluded by `.gitignore`; the codebook and `analysis/data/raw-checksums.sha256` committed | @sec-zzcollab, @sec-renv, @sec-docker, @sec-git-solo | 1, 2, 3, 4 | The audit of @sec-zzcollab-audit passes, `shasum -a 256 -c analysis/data/raw-checksums.sha256` passes, and `git log --all -- 'analysis/data/raw_data/*.csv'` prints nothing |
 | 3. Acquire and clean | A script or `targets` pipeline from `crf_export.csv` to a typed, recoded baseline table | @sec-acquisition-files, @sec-wrangling-worked, @sec-types-worked, @sec-targets-pipeline | 2, 7, 8 | One command rebuilds the table from raw; every site's dates, sex codes, IDs, and missing-value codes resolve, asserted in code |
 | 4. Plan | SAP and DMSP, tagged `sap-v1.0` | @sec-analysis-plan, @sec-analysis-plan-tagging, @sec-federal-dmsp | 3, 5 | The tag predates the first commit that reads `outcomes.csv`, as `git log` shows |
-| 5. Tests and CI | A `tinytest` suite on the cleaner, the joins, and the primary estimate; a GitHub Actions workflow | @sec-testing-worked, @sec-testing-ci, @sec-ci | 8, 9 | A planted bug, such as undoing the Site E identifier repair, turns the CI run red |
-| 6. Join and de-identify | The analysis dataset from the seven tables; a de-identified release | @sec-joins-worked, @sec-deident-worked | 2, 6, 8 | Each join declares its relationship and logs its row counts; the orphan lab patient and duplicate lab rows are handled by a stated rule; the release passes the Safe Harbor checks |
-| 7. Analyze | The primary analysis and the pre-specified sensitivity analyses, with figures | @sec-analysis-plan-worked, @sec-missing-trials, @sec-graphics-worked | 5, 7, 12 | Every result is labeled pre-specified or exploratory, and every figure regenerates from derived data |
-| 8. Report | A Quarto report of methods and results | @sec-quarto-worked, @sec-communicating-sensitivity | 10 | Changing a raw value changes the prose; no estimate in the source is typed |
+| 5a. Tests and CI | A `tinytest` suite on the cleaner, run on small fixtures you write by hand with invented values; a GitHub Actions workflow | @sec-testing-worked, @sec-testing-ci, @sec-ci | 8, 9 | A planted bug, such as undoing the Site E identifier repair, turns the CI run red |
+| 6. Join and de-identify | The analysis dataset from the seven tables; a Safe Harbor release of it, committed, with every date replaced by a day count from the index discharge (day 0), age top-coded at 90, and the crosswalk stored outside the repository | @sec-joins-worked, @sec-deident-worked, @sec-federal | 2, 6, 8 | Each join declares its relationship and logs its row counts; the orphan lab patient and duplicate lab rows are handled by a stated rule; the release passes the Safe Harbor checks and has no identifier column by the deposit check of @sec-federal |
+| 5b. Tests on the analysis | Tests on the joins' row counts, run on fixtures as in 5a, and an independent re-derivation of the primary estimate from the committed release | @sec-testing-worked | 8, 9 | A planted error in a join or in the estimator turns the CI run red |
+| 7. Analyze | The primary analysis and the pre-specified sensitivity analyses, with figures, computed from the release | @sec-analysis-plan-worked, @sec-missing-trials, @sec-graphics-worked | 5, 7, 12 | Every result is labeled pre-specified or exploratory, and every figure regenerates from the release |
+| 8. Report | A Quarto report of methods and results | @sec-quarto-worked, @sec-communicating-sensitivity | 10 | Changing a value in the release changes the prose; no estimate in the source is typed |
 | 9. Memo | A one-page memo to the PI | @sec-communicating-memo, @sec-communicating-null | 10, 11 | The answer is in the first sentence, the verb matches the design and the interval pattern, and it fits on one page |
-| 10. Deposit | Tagged release, README, de-identified data, sandbox DOI | @sec-git-solo-tags, @sec-federal-repository | 1, 3, 4 | A classmate rebuilds the report from the DOI in a fresh container |
+| 10. Deposit | Tagged release of the public repository (code, environment, README, de-identified release; no raw file), sandbox DOI | @sec-git-solo-tags, @sec-federal-repository | 1, 3, 4 | A classmate rebuilds the report from the de-identified release in the DOI's archive, in a fresh container |
 | 11. Review | A written review of a classmate's deposit | @sec-communicating-review, @sec-git-teams-review | 9, 11 | Every comment cites a file and line, and each is ranked by whether it could change the conclusion |
 | 12. Respond | A response to the review you received, and a revised release | @sec-communicating-reviewers | 3, 10, 11 | Every comment is numbered, quoted verbatim, and answered with the change made and where, or with the reason no change was made |
 
@@ -212,23 +258,69 @@ of patients who received a visit answers no question the trial
 was designed to answer (@sec-analysis-plan-estimands). Your SAP
 should say so before you are tempted.
 
+Milestone 5 comes in two parts because its tests depend on work
+done at different times. The cleaner exists by week 4, so its
+tests and the CI workflow are due then. The CI runner sees only
+the public repository, which holds no raw file, so these tests
+run on fixtures: a few rows you write by hand to reproduce each
+pathology, with invented values and never rows copied from the
+export. The joins and the primary estimate do not exist until
+milestones 6 and 7, and the estimate reads the outcome, which
+stays sealed until the SAP is tagged. Their tests (milestone 5b)
+are due with milestone 7.
+
+The release of milestone 6 is the analysis's input, so it must
+keep what the SAP's estimator needs. The Safe Harbor release of
+@sec-deident-worked pools ages over 89 as text, but the
+adjustment model uses age as a number. Top-code age at 90 in the
+release and state that choice in the SAP before the tag, so that
+the full and public rebuilds give the same estimate. The release
+holds no date at all, shifted or not: shifted dates are the
+Expert Determination release of @sec-deident-worked, which is
+never committed. Replace each date with a day count from the
+index discharge (day 0), as `visit_day` and `days_to_event`
+already do, which Safe Harbor allows. The deposit check of
+@sec-federal flags any column that still holds dates, under any
+name.
+
 ::: {.callout-tip title='Verification'}
 Before milestone 10, run the clean-room check. Clone the
 repository into a new directory, build the image, and render the
-report inside it, without using anything from your working copy
-(display-only, because it builds an image):
+report inside it from the committed release, without using
+anything from your working copy. The commands are those of
+@sec-zzcollab (display-only, because they build an image):
 
 ```bash
 git clone --branch v1.0 <your-repo> /tmp/hfhome-check
 cd /tmp/hfhome-check
-make docker-build
-make docker-render REPORT=analysis/paper/paper.qmd
+docker build --platform linux/amd64 -t hfhome:check .
+docker run --rm --platform linux/amd64 \
+  -v "$(pwd)/analysis/paper:/work/analysis/paper" hfhome:check
 ```
 
 Then compare the rendered estimates with the ones in your memo.
 If the build fails, a dependency is not pinned. If it succeeds
 with different numbers, something in your working copy was not
 committed. Treat either as a milestone 2 finding and fix it.
+
+That is the public rebuild. Check the full one as well, on your
+own machine: copy the raw files into the clone's
+`analysis/data/raw_data/hfhome/`, confirm them with
+`shasum -a 256 -c analysis/data/raw-checksums.sha256`, run the
+raw-to-release step, and confirm with `git status` that the
+regenerated release is identical to the committed one. The step
+must read the crosswalk stored outside the repository
+(@sec-deident-worked), not draw it again; a fresh draw would
+change every subject ID. Any
+other difference means the release in the deposit is not the one
+your code makes.
+
+If you scaffolded the compendium with `zzcollab` (written by
+this book's authors), its `Makefile` offers equivalent targets
+(@tbl-zzcollab-make): `make docker-build`, then
+`make docker-render-qmd FILE=analysis/paper/paper.qmd`. A
+compendium assembled by hand has no `Makefile`; the `docker`
+commands above work for both.
 :::
 
 ::: {.callout-important title='LLM prompt'}
@@ -280,11 +372,11 @@ suggestion. An instructor with a shorter term can drop milestone
 | Week | Read | Capstone work | Due at the end of the week |
 |---|---|---|---|
 | 1 | @sec-quarto | Read the codebook; intake conversation; create the repository | Milestone 1 |
-| 2 | @sec-targets | Pin the environment; commit raw files and checksums | Milestone 2 |
-| 3 | @sec-cloud | Read and recode the export as a pipeline, outcome sealed | Milestone 3 |
-| 4 | @sec-analysis-plan, @sec-testing | Write and tag the SAP and DMSP; tests on the cleaner; CI | Milestones 4 and 5 |
+| 2 | @sec-targets | Pin the environment; ignore the raw files in Git and commit their checksums | Milestone 2 |
+| 3 | @sec-cloud, @sec-testing | Read and recode the export as a pipeline, outcome sealed | Milestone 3 |
+| 4 | @sec-analysis-plan | Write and tag the SAP and DMSP; tests on the cleaner; CI | Milestones 4 and 5a |
 | 5 | @sec-cdisc, @sec-sas | Join the seven tables; de-identify; optionally derive an ADSL | Milestone 6 |
-| 6 | @sec-penguins, @sec-adni | Primary and sensitivity analyses; figures | Milestone 7 |
+| 6 | @sec-penguins, @sec-adni | Primary and sensitivity analyses; figures; tests on the joins and the estimate | Milestones 5b and 7 |
 | 7 | @sec-ethics, @sec-communicating | Report with computed numbers; draft the memo | Milestones 8 and 9 |
 | 8 | @sec-federal, this chapter | Clean-room check; tag `v1.0`; sandbox deposit | Milestone 10 |
 | 9 | (none) | Review a classmate's deposit | Milestone 11 |
@@ -294,10 +386,13 @@ suggestion. An instructor with a shorter term can drop milestone
 is by chapter; the capstone column is the work of the week.
 {#tbl-synthesis-schedule}
 
-Two features of the schedule are deliberate. First, the SAP is
+Three features of the schedule are deliberate. First, the SAP is
 due in week 4, after the cleaning and before the outcome is
 unsealed. The order of commits then carries the
-pre-specification. Second, the deposit is due two weeks before
+pre-specification. Second, @sec-testing is read in week 3, so
+that week 4 carries one long chapter rather than two, and the
+tests that touch the outcome wait until week 6, after the tag.
+Third, the deposit is due two weeks before
 the end. A review of a deposit is only useful if there is time
 to act on it. The response in week 10 is where most students
 first discover what their README does not say.
@@ -315,9 +410,9 @@ inspects and three levels.
 | Habit | What the grader inspects | Not yet | Meets | Exemplary |
 |---|---|---|---|---|
 | 1. Compendium is the unit | Repository layout and deposit | Code, data, or environment missing from the deposit | Five pillars present; the report rebuilds from the release | A stranger rebuilds it from the DOI alone, following only the README |
-| 2. Raw data are evidence | `raw_data/`, checksums, build scripts | A raw file edited or overwritten | Raw files unchanged and checksummed; derived data regenerated | Derived data are not committed at all; one command makes them |
+| 2. Raw data are evidence | `raw_data/`, checksums, build scripts | A raw file edited, overwritten, or committed to the repository | Raw files unchanged, kept out of Git, and checksummed; derived data regenerated | No derived data are committed except the release; one command makes everything, and the regenerated release matches the committed one |
 | 3. Version control from day one | Commit history and tags | A few large commits near the deadline | Regular commits with informative messages; `sap-v1.0` and `v1.0` tags | History reads as the project's audit trail; the response cites commits |
-| 4. Pin the environment | `renv.lock`, Dockerfile | Unpinned packages or base image | Lockfile restores; image pinned by version | Clean-room check documented and passing in CI |
+| 4. Pin the environment | `renv.lock`, Dockerfile | Unpinned packages or base image | Lockfile restores; image pinned by version | Clean-room check documented, and the public rebuild passing in CI |
 | 5. Pre-specify, then tag | SAP, tag date, `git log` on outcome scripts | SAP written or changed after outcomes were read, without an amendment | SAP tag predates outcome code; deviations listed | Every deviation dated, justified, and reported in the report and memo |
 | 6. Count before and after every join | Join code and its log | Joins without declared relationships | `relationship` and `unmatched` declared; row counts logged | Each excluded or unmatched row is accounted for in a CONSORT-style count |
 | 7. Convert late, validate early | Reading and typing code | Types guessed at read time; silent coercion | Columns read as text, converted once, validated before modeling | Validation failures stop the pipeline with a message naming the site and row |
@@ -383,8 +478,10 @@ asks for. The capstone is the answer in practice.
 A reviewer of your HF-HOME deposit does not reconstruct anything.
 They clone a tagged release, build a pinned environment, and run
 one command. Every number in your memo is then rebuilt from the
-raw export in front of them. If an identifier was misread at
-Site E, an assertion says so by name. If the plan changed after
+de-identified release in front of them, and the script that made
+the release from the raw export is there to read. If an
+identifier was misread at Site E, a test in the recorded CI run
+says so by name. If the plan changed after
 the outcome was seen, `git log` says so by date. The Duke errors
 were of exactly these kinds. In a compendium like yours they are
 found in an afternoon, often by the analyst, before any patient
@@ -408,13 +505,13 @@ quickly whether the analysis is correct.
 | Milestone | Command or file | Check |
 |---|---|---|
 | Scaffold | Layout of @sec-zzcollab-assemble, or `zzc tidyverse` | Pillar audit passes |
-| Checksums | `shasum -a 256 analysis/data/raw_data/hfhome/*` | Matches the committed record |
+| Checksums | `shasum -a 256 analysis/data/raw_data/hfhome/*.csv > analysis/data/raw-checksums.sha256` | `shasum -a 256 -c` passes; no raw file in `git log --all` |
 | Clean | `targets::tar_make()` | `targets::tar_outdated()` is empty |
 | Tag the plan | `git tag -a sap-v1.0 -m 'SAP v1.0'` | Tag predates outcome code |
 | Join | `left_join(..., relationship = 'one-to-one', unmatched = 'error')` | Row counts logged |
 | Test | `tinytest::run_test_dir('inst/tinytest')` | A planted bug fails |
-| Render | `make docker-render REPORT=analysis/paper/paper.qmd` | Numbers change when data change |
-| Release | `git tag -a v1.0 -m 'Deposit'`; GitHub release with Zenodo sandbox | Test DOI resolves |
+| Render | `docker build`, then `docker run` (@sec-zzcollab); with `zzcollab`, `make docker-render-qmd FILE=...` | Numbers change when the release changes |
+| Release | `git tag -a v1.0 -m 'Deposit'`; GitHub release of the public repository, archived by the Zenodo sandbox | Test DOI resolves; the archive holds no raw file |
 
 : The capstone at a glance. {#tbl-synthesis-cheat-sheet}
 
@@ -449,6 +546,9 @@ computation, machine learning, and causal inference, is listed in
    including `-99` (@sec-missing-diagnosis).
 3. The lockfile (`renv.lock`) and the Dockerfile, which pin the
    environment, and the source of the report or memo, which
-   computes every number from the raw data; the raw data and the
-   scripts between them and the report must be in the deposit
-   too, or the README must say how to obtain them.
+   computes every number from the de-identified release; the
+   release and the scripts between it and the report must be in
+   the deposit too. The raw data are not deposited. The README
+   says where they are held and how an approved user obtains
+   them, and the committed checksums let that user confirm they
+   have the same files.

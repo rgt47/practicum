@@ -268,8 +268,9 @@ from the server-based version working.
 
 The smallest Shiny app worth building for a trial like HF-HOME
 answers the two questions a clinical operations team asks
-repeatedly. How is enrollment tracking against target? How does
-the primary outcome compare between arms so far? The sketch below
+repeatedly. How is enrollment tracking against target? How do
+pooled event counts and data completeness track over time? The
+sketch below
 is a complete, minimal `app.R` in the classic single-file Shiny
 layout. It is display-only, because this book's environment does
 not have an interactive Shiny session to render it in. Treat the
@@ -292,13 +293,14 @@ read_hf <- function(file) {
 }
 
 ui <- fluidPage(
-  titlePanel("HF-HOME: enrollment and outcome monitor"),
+  titlePanel("HF-HOME: enrollment and data-completeness monitor"),
   sidebarLayout(
     sidebarPanel(
       dateRangeInput("window", "Enrollment window",
-                     start = "2026-01-01", end = Sys.Date()),
-      helpText("Outcome summary uses all randomized patients;",
-               "it does not depend on the date filter.")
+                     start = "2024-02-01", end = "2025-11-30"),
+      helpText("Outcome summary pools both arms and uses all",
+               "randomized patients; it does not depend on the",
+               "date filter.")
     ),
     mainPanel(
       plotOutput("enroll_plot"),
@@ -327,13 +329,17 @@ server <- function(input, output, session) {
       theme_minimal()
   })
 
+  # pooled across arms by design: no column of this table is arm
   output$outcome_table <- renderTable({
     hf_rand |>
       left_join(hf_outcomes, by = "patient_id") |>
-      group_by(arm) |>
-      summarize(n = n(),
+      mutate(rand_quarter = paste(format(rand_date, "%Y"),
+                                  quarters(rand_date))) |>
+      group_by(site, rand_quarter) |>
+      summarize(randomized = n(),
+                ascertained = sum(ascertained, na.rm = TRUE),
+                pct_complete = round(100 * ascertained / randomized),
                 events = sum(event_30d == 1, na.rm = TRUE),
-                risk = round(mean(event_30d, na.rm = TRUE), 3),
                 .groups = "drop")
   })
 }
@@ -350,12 +356,16 @@ is open. Re-reading them on every filter change would be wasted
 work. For a file read over a network mount, it would also add a
 visible delay to every interaction.
 
-Second, the outcome table is deliberately *not* filtered by the
-date-range input. The enrollment chart answers 'are we on pace'.
-The outcome table answers 'what does the primary comparison look
-like so far'. Applying the same date filter to both would make a
-partial outcome appear to respect the same cutoff as the SAP's
-windows when it does not. Decide deliberately which outputs a given
+Second, the outcome table pools the two arms and is deliberately
+*not* filtered by the date-range input. The enrollment chart
+answers 'are we on pace'. The outcome table answers 'are outcomes
+being ascertained, site by site and quarter by quarter, and how
+many pooled events have accrued'. It contains no column for `arm`.
+An arm-level comparison belongs to the independent statistician's
+report to the data monitoring committee, not to an operations
+dashboard. Applying the date filter to the outcome table would
+make a partial count appear to respect the same cutoff as the
+SAP's windows when it does not. Decide deliberately which outputs a given
 input should touch, and say so in the UI (the `helpText()` call
 above exists for that reason). @sec-analysis-plan asks the same of
 a SAP's own eligibility and timing rules.
@@ -364,11 +374,13 @@ Third, the app never recomputes the primary analysis of
 @sec-analysis-plan-worked. A monitoring dashboard built for an
 active trial reports accruing data, not the locked, adjusted
 primary estimate. A reviewer who mistakes one for the other will
-draw an unblinded conclusion from a view that was never meant to
-support one. Where a dashboard like this runs during an active
-trial, who may see unblinded arm-level event counts is a
-governance decision, not a Shiny configuration choice. Consult the
-data monitoring committee charter.
+draw a comparative conclusion from a view that was never meant to
+support one. HF-HOME is open-label, so nothing is blinded in the
+usual sense; the protection is that no one on the study team sees
+outcomes by arm before the SAP is locked. Where a dashboard like
+this runs during an active trial, who may see arm-level event
+counts is a governance decision, not a Shiny configuration choice.
+Consult the data monitoring committee charter.
 
 ::: {.callout-important title='LLM prompt'}
 Use a model to draft the UI and server scaffolding for a dashboard
@@ -380,11 +392,10 @@ like this one, not to decide what it is safe to show.
 > and date range and see enrollment counts.
 >
 > **Constraints.** Read data once at session start, not inside a
-> reactive expression. Keep any outcome comparison by randomized
-> arm un-filtered by the operational date-range input, and label
+> reactive expression. Pool any outcome summary across arms, keep
+> it un-filtered by the operational date-range input, and label
 > why in the UI. Do not add any input or output that would reveal
-> unblinded arm-level results to a role this app is not approved
-> for.
+> arm-level outcomes to a role this app is not approved for.
 >
 > **Criteria.** The server function contains no inline SQL or raw
 > file paths outside one configuration block; every `reactive()`
@@ -393,8 +404,8 @@ like this one, not to decide what it is safe to show.
 *Failure mode.* A model asked only for 'a dashboard with filters'
 will readily filter every output by every input, because it has no
 notion of your trial's governance structure. That includes an
-unblinded event-rate table that a clinical operations team may not
-be approved to see. *Check.* Walk through every output against the
+event-rate table by randomized arm that a clinical operations
+team may not be approved to see. *Check.* Walk through every output against the
 access list in your data monitoring plan before deploying. The
 model can write the reactive wiring, but only the protocol and the
 charter say who is allowed to see what.
@@ -415,8 +426,8 @@ charter say who is allowed to see what.
    clinical data under access control.
 4. **A monitoring dashboard is not the locked analysis.** Keep
    accruing, unlocked views visibly separate from the pre-specified
-   primary estimate of @sec-analysis-plan, and respect blinding in
-   what each role is shown.
+   primary estimate of @sec-analysis-plan, and show each role only
+   the arm-level results its access list permits.
 
 ## Cheat sheet
 
@@ -427,7 +438,7 @@ charter say who is allowed to see what.
 | No-server deployment | `shinylive::export()` | Data ships to the browser; unsuited to participant-level clinical data |
 | R and Shiny in WebAssembly | webR, via `shinylive` | Package availability is limited to the webR repository |
 | Read data once, not per interaction | Load outside `reactive()`, at the top of `server()` | Avoids redundant reads on every filter change |
-| Separate monitoring from the locked analysis | Distinct outputs, distinct access, clear labeling | Protects blinding and the SAP's pre-specification |
+| Separate monitoring from the locked analysis | Distinct outputs, distinct access, clear labeling | Keeps arm-level outcomes from roles not approved to see them; protects the SAP's pre-specification |
 
 : Interactive deliverables at a glance. {#tbl-interactive-cheat-sheet}
 

@@ -246,9 +246,13 @@ collinearity.
 
 Run every test file from the project root, or a package's tests
 by name (display-only; both need a project with an
-`inst/tinytest/` directory):
+`inst/tinytest/` directory). `test_all()` runs the test files and
+nothing else, so load the project's functions first.
+`test_package()` attaches the installed package before it runs
+the tests, so it finds the exported functions without that step:
 
 ```r
+pkgload::load_all()
 tinytest::test_all()
 tinytest::test_package("practicum")
 ```
@@ -1299,15 +1303,23 @@ jobs:
         with:
           packages: |
             local::.
+            any::pkgload
             any::tinytest
       - name: Run tests
         run: |
-          Rscript -e 'res <- tinytest::test_all()' \
+          Rscript -e 'pkgload::load_all()' \
+            -e 'res <- tinytest::test_all()' \
             -e 'quit(status = as.integer(tinytest::any_fail(res)))'
 ```
 
+The test step runs three expressions in one R process. The first
+loads the functions in `R/`, the second runs the tests, and the
+third sets the exit status. A compendium without a `DESCRIPTION`
+file replaces the first with
+`-e 'invisible(lapply(list.files("R", full.names = TRUE), source))'`.
+
 ::: {.callout-warning title='Pitfall'}
-**A green CI job can contain failing tests.** The second `-e` line
+**A green CI job can contain failing tests.** The last `-e` line
 is not optional. `tinytest::test_all()` reports failures but
 returns normally, so `Rscript` exits with status 0 and the job
 stays green however many tests fail. A CI step fails only on a
@@ -1342,6 +1354,71 @@ c(without_quit = rscript("-e", run_suite),
 
 Status 0 is what CI reads as success. Only the version with
 `quit()` reports the failing test as a failure.
+:::
+
+::: {.callout-warning title='Pitfall'}
+**`test_all()` does not load the code it tests.** On your laptop
+the functions are usually already in the session, because you
+sourced them or ran `load_all()` while you worked. The runner
+starts a fresh R process, so a test that calls `age_group()` fails
+with `could not find function "age_group"` before it checks
+anything. Load the project's functions in the same `Rscript` call,
+before `test_all()`.
+:::
+
+::: {.callout-tip title='Verification'}
+Build a one-function project with one test of that function, and
+run the test step in a fresh R process from the project root,
+without and with the `load_all()` line.
+
+```{r}
+#| label: test-ci-load-all
+fn_proj <- file.path(tempdir(), "ci-load-demo")
+dir.create(file.path(fn_proj, "R"), recursive = TRUE,
+           showWarnings = FALSE)
+dir.create(file.path(fn_proj, "inst", "tinytest"), recursive = TRUE,
+           showWarnings = FALSE)
+writeLines(c("Package: hfdemo", "Version: 0.0.1", "Title: Demo",
+             "Description: Demo.", "License: MIT"),
+           file.path(fn_proj, "DESCRIPTION"))
+writeLines(c(
+  "age_group <- function(age) {",
+  "  cut(age, breaks = c(0, 18, 40, 65, Inf), right = FALSE,",
+  "      labels = c('under-18', '18-39', '40-64', '65+'))",
+  "}"
+), file.path(fn_proj, "R", "clean.R"))
+writeLines("expect_equal(as.character(age_group(70)), '65+')",
+           file.path(fn_proj, "inst", "tinytest", "test-clean.R"))
+
+test_step <- function(...) {
+  suppressWarnings(system2(
+    file.path(R.home("bin"), "Rscript"),
+    shQuote(c("--vanilla", "-e", sprintf("setwd('%s')", fn_proj), ...,
+              "-e", "res <- tinytest::test_all()",
+              "-e", "quit(status = as.integer(tinytest::any_fail(res)))")),
+    env = r_libs, stdout = TRUE, stderr = TRUE))
+}
+without_load <- test_step()
+with_load <- test_step("-e", "pkgload::load_all(quiet = TRUE)")
+cat(without_load, sep = "\n")
+cat(with_load, sep = "\n")
+```
+
+```{r}
+#| label: test-ci-load-all-verify
+#| include: false
+stopifnot(
+  attr(without_load, "status") == 1,
+  grepl('could not find function "age_group"',
+        grep("^Error", without_load, value = TRUE)[1], fixed = TRUE),
+  is.null(attr(with_load, "status")),
+  any(grepl("1 tests OK", with_load, fixed = TRUE))
+)
+```
+
+Without the load step the run is red, and the first error names
+the missing function. With it the same test passes and the step
+exits 0.
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -1529,7 +1606,8 @@ jobs:
 
       - name: Run tests
         run: |
-          Rscript -e 'res <- tinytest::test_all()' \
+          Rscript -e 'pkgload::load_all()' \
+            -e 'res <- tinytest::test_all()' \
             -e 'quit(status = as.integer(tinytest::any_fail(res)))'
 
       - name: Render report
@@ -1552,7 +1630,9 @@ because `setup-r` installed it, and Quarto because
 `quarto-actions/setup` did. Drop the Quarto step and the render
 fails with 'command not found'.
 
-**The test step must fail on a failed test.** The second `-e`
+**The test step must load the code and fail on a failed test.**
+The first `-e` expression loads the project's functions, without
+which every test of them fails for the wrong reason. The last `-e`
 expression turns 'any test failed' into a nonzero exit status,
 which is the only signal CI reads. Without it the job stays green
 however many tests fail, as the demonstration in @sec-testing-ci
@@ -1570,8 +1650,14 @@ and a workflow uses one or the other:
 The minimal workflow of @sec-testing-ci uses
 `setup-r-dependencies`, which suits a package that must work with
 current versions. A compendium with a lockfile wants `setup-renv`.
-Every package the tests call, `tinytest` included, must therefore
-be in the lockfile.
+Every package the tests call, `tinytest` and `pkgload` included,
+must therefore be in the lockfile. A snapshot will not find them on
+its own: `renv` scans the project's R code, not the workflow file,
+and it treats the `Suggests` field of `DESCRIPTION` as development
+dependencies, which `renv::snapshot()` leaves out by default. A
+file such as `_dependencies.R` at the project root, containing
+`library(pkgload)` and `library(tinytest)`, makes the next
+snapshot record both.
 
 ::: {.callout-warning title='Pitfall'}
 **`continue-on-error: true` turns a red step green.** The setting
@@ -1588,7 +1674,8 @@ process from the project root (display-only):
 
 ```bash
 Rscript -e 'renv::status()'
-Rscript -e 'res <- tinytest::test_all()' \
+Rscript -e 'pkgload::load_all()' \
+  -e 'res <- tinytest::test_all()' \
   -e 'quit(status = as.integer(tinytest::any_fail(res)))'
 echo $?
 ```
@@ -1642,25 +1729,23 @@ than on the day you need to rerun the analysis.
 When a run fails, GitHub shows the job's log with the failing step
 expanded. Read it from the first error, not from the bottom. The
 first error is usually the cause, and everything below it is
-consequence. The chunk below reproduces the `janitor` story of
-@sec-ci. It builds a two-file test suite in which one file uses
-`janitor`. It then runs the CI test step in a fresh R process
-whose library holds `tinytest` and nothing else. That is the
-situation of a runner restored from a lockfile that omits
-`janitor`.
+consequence. The chunk below produces a red run of the same shape
+as the `janitor` story of @sec-ci. It builds a two-file test suite
+in which one file calls `library(janitr)`, a typo for `janitor`,
+and runs the CI test step in a fresh R process. No machine has a
+package of that name, so R stops on every machine, exactly as it
+stops on a runner whose lockfile omits `janitor`: the package
+cannot be loaded, and the log says so.
 
 ```{r}
 #| label: ci-red-log
-ci_run <- function(args, libs = NULL) {
-  env <- character()
-  if (!is.null(libs)) {
-    empty <- file.path(tempdir(), "ci-empty-lib")
-    dir.create(empty, showWarnings = FALSE)
-    env <- c(paste0("R_LIBS=", libs), paste0("R_LIBS_USER=", empty),
-             paste0("R_LIBS_SITE=", empty))
-  }
+ci_run <- function(args) {
+  # --vanilla drops the project's library settings; R_LIBS restores
+  # them so the child finds tinytest wherever it is installed.
+  r_libs <- paste0("R_LIBS=",
+                   paste(.libPaths(), collapse = .Platform$path.sep))
   suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
-                           shQuote(c("--vanilla", args)), env = env,
+                           shQuote(c("--vanilla", args)), env = r_libs,
                            stdout = TRUE, stderr = TRUE))
 }
 
@@ -1670,22 +1755,16 @@ dir.create(file.path(proj, "tests"), recursive = TRUE,
 writeLines("expect_equal(1 + 1, 2)",
            file.path(proj, "tests", "test-arith.R"))
 writeLines(c(
-  "library(janitor)",
+  "library(janitr)",
   "raw <- data.frame(`Patient ID` = '0001', check.names = FALSE)",
   "expect_equal(names(clean_names(raw)), 'patient_id')"
 ), file.path(proj, "tests", "test-clean.R"))
-
-ci_lib <- file.path(tempdir(), "ci-lib")
-dir.create(ci_lib, showWarnings = FALSE)
-if (!file.exists(file.path(ci_lib, "tinytest"))) {
-  file.symlink(find.package("tinytest"), file.path(ci_lib, "tinytest"))
-}
 
 red_log <- ci_run(c(
   "-e", sprintf("res <- tinytest::run_test_dir('%s')",
                 file.path(proj, "tests")),
   "-e", "quit(status = as.integer(tinytest::any_fail(res)))"
-), libs = ci_lib)
+))
 cat(sprintf("%2d  %s", seq_along(red_log), red_log), sep = "\n")
 ```
 
@@ -1697,7 +1776,7 @@ lines.
 | Line | Text begins | What it is | Act on it? |
 |---|---|---|---|
 | 1 | `test-arith.R` | A test file that ran and passed | No |
-| 2 | `Error in library(janitor)` | **The first error: the cause** | Yes: the package is not installed on the runner |
+| 2 | `Error in library(janitr)` | **The first error: the cause** | Yes: no package of that name can be loaded; here the name is misspelled |
 | 3 | `Calls:` | The call stack that led to the error | Only to find which file raised it |
 | 4 | `Execution halted` | R stopping because of line 2 | No |
 | last | `Error: Process completed with exit code 1.` | GitHub's summary of the step | No; it is the same for every failure |
@@ -1713,7 +1792,7 @@ checking the exit status and extracting the first error line:
 ```{r}
 #| label: ci-red-log-verify
 first_error <- grep("^Error", red_log, value = TRUE)[1]
-stopifnot(attr(red_log, "status") == 1, grepl("janitor", first_error),
+stopifnot(attr(red_log, "status") == 1, grepl("janitr", first_error),
           identical(first_error, red_log[2]))
 first_error
 ```
@@ -1725,7 +1804,11 @@ step, and read up to three lines around it.
 
 ### The fix belongs in the lockfile
 
-The cause is that `renv.lock` omits a package the code uses, so the
+The same first error, `there is no package called ...`, has two
+usual causes. A misspelled name, as in the demonstration, is fixed
+in the code. A correctly spelled package that the runner lacks, as
+in the `janitor` story, is fixed in the lockfile. In that case the
+cause is that `renv.lock` omits a package the code uses, so the
 fix is on your machine. `renv::status()` reports the package as
 used but not recorded, `renv::snapshot()` records it, and you
 commit the lockfile (@sec-renv-honest). The run turns green
@@ -1749,6 +1832,7 @@ the lockfile, never the workflow.
 |---|---|---|---|
 | `setup-renv` | A compiler or `configure` error naming a system library | A package needs a system library the runner lacks | Install it with `apt-get` in a step before `setup-renv` |
 | Tests | `there is no package called 'x'` | Package used but not in `renv.lock` | `renv::snapshot()` locally; commit the lockfile |
+| Tests | `could not find function "clean_crf"` | The project's functions were not loaded before `test_all()` | Add `-e 'pkgload::load_all()'` before `test_all()` in the test step |
 | Tests | `expect_equal` failure with observed and expected values | A statistical check did not hold | Read both values; find the change that moved them |
 | Render | `cannot open the connection`, or `object 'x' not found` | A chunk depends on a file or object made outside the document | Build it in the pipeline, or commit the input if it is raw data |
 | Render | `quarto: command not found` | No Quarto setup step | Add `quarto-dev/quarto-actions/setup` |
@@ -2117,7 +2201,8 @@ jobs:
       - uses: quarto-dev/quarto-actions/setup@<sha> # v2
       - name: Run tests
         run: |
-          Rscript -e 'res <- tinytest::test_all()' \
+          Rscript -e 'pkgload::load_all()' \
+            -e 'res <- tinytest::test_all()' \
             -e 'quit(status = as.integer(tinytest::any_fail(res)))'
       - name: Render report
         run: quarto render analysis/report

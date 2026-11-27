@@ -210,9 +210,13 @@ nothing.
 A fully specified request to a coding agent, in the four Cs.
 
 > **Context.** The HF-HOME compendium. The codebook is
-> `analysis/data/raw_data/hfhome/README.md`; `outcomes.csv` holds
-> `event_30d` (empty if unascertained) and `randomization.csv`
-> holds `arm` (`Usual care`, `Home health`). I want the observed
+> `analysis/data/raw_data/hfhome/README.md`. You will not see the
+> data files; work from their structure. `outcomes.csv` has
+> columns `patient_id` (character), `ascertained` (logical), and
+> `event_30d`
+> (0 or 1, empty if unascertained), plus date columns you do not
+> need; `randomization.csv` has `patient_id` and `arm`
+> (`Usual care`, `Home health`), plus others you do not need. I want the observed
 > 30-day risk in each arm among ascertained patients, and their
 > difference, usual care minus home health: a descriptive summary,
 > not the SAP's standardized estimator.
@@ -226,19 +230,25 @@ A fully specified request to a coding agent, in the four Cs.
 > questions. Write `observed_risks(outcomes, randomization)`
 > returning the number ascertained, the risk in each arm, and the
 > difference. Add `inst/tinytest/test-observed-risks.R` with a
-> four-patient fixture whose answer you compute by hand in a
-> comment first. Run the test and report its output, and report
-> the number of patients used in each arm.
+> four-patient fixture of invented rows whose answer you compute
+> by hand in a comment first. Run the test and report its output.
+> Do not open, print, or read the files under `analysis/data/`.
 
 *Failure mode.* The model indexes the arm summaries by position
 (`p[2] - p[1]`). That gives the right sign for one ordering of the
 arm labels and the wrong sign for the other (@sec-ai-failures,
 Exercise 2). Alternatively, it silently drops unascertained
 patients without reporting how many. *Check.* Run the test
-yourself; confirm that the per-arm counts match `table()` of the
-ascertained patients; recompute the difference by name. The agent
-sees the codebook and the synthetic files, which hold no patient
-data (@sec-ai-governance).
+yourself; run the function on the data yourself and confirm that
+the per-arm counts match `table()` of the ascertained patients;
+recompute the difference by name. The agent receives structure
+only: the codebook and the column names and types, never rows.
+`outcomes.csv` and `randomization.csv` carry calendar dates, which
+this book treats as identifiers, and `demographics.csv` carries
+names, record numbers, and dates of birth in realistic form. All
+are synthetic, but the book handles them as it would PHI, so keep
+the agent away from them with the mechanisms of
+@sec-ai-governance.
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -270,7 +280,9 @@ opening story's extra covariate would have appeared on that list.
 > **Constraints.** Read every column as character. Parse each
 > site with its own explicit format; do not use a parser that
 > guesses the order. Do not modify the raw file. Base R or
-> `lubridate`; no other packages.
+> `lubridate`; no other packages. The file also carries date of
+> birth, so do not open, print, or quote its rows: write the code
+> from the codebook's description, and I will run it.
 >
 > **Criteria.** List your assumptions first. Return `patient_id`
 > and a `Date` column. No date may be `NA` where the raw field is
@@ -281,7 +293,10 @@ The context names the per-site formats so that the model need not
 guess. The constraint forbids the guessing parser, whose silent
 day-month swap is the failure you will see planted in
 @sec-testing-worked. The criteria compare with an independent
-source rather than with the function's own output.
+source rather than with the function's own output. The last
+constraint keeps the file's date-of-birth column out of the
+prompt; for a coding agent, enforce it with the mechanisms of
+@sec-ai-governance rather than trusting the instruction.
 :::
 
 ## Failure modes, made loud {#sec-ai-failures}
@@ -598,16 +613,34 @@ can read your project directory can also read `data/raw/`, so the
 same rule decides where you run it. @tbl-ai-data-classes sorts
 what you might send.
 
+Which tool counts as allowed depends on the account, not the
+product name. The same model can be reached through a deployment
+your institution licenses, whose contract usually rules out
+training on your inputs and limits how long prompts are retained,
+or through a personal consumer account, whose terms and settings
+may allow both. Most students have the second kind. Before you use
+any model on research work, find your institution's AI-use
+guidance (often published by its IT or research office) and the
+terms of your IRB protocol, and read them first. A free personal
+account may be fine for public coursework and still be the wrong
+place for a lab's unpublished code or a PI's grant aims, which are
+confidential even when they contain no PHI.
+
 | What | Examples | May go to |
 |---|---|---|
 | Structure | Column names, a data dictionary or codebook, a schema, code, error messages, `renv.lock` | Any tool your institution allows |
-| Summaries and synthetic rows | Aggregate tables without small cells; synthetic rows that match the schema, such as HF-HOME | Any tool your institution allows |
+| Summaries and synthetic rows | Aggregate tables without small cells; synthetic rows with no identifier columns that match the schema, such as rows of HF-HOME's `medications.csv` or `labs.csv` | Any tool your institution allows |
+| Synthetic identifiers | HF-HOME's `demographics.csv`, and any file or derived table carrying any of its identifier columns (name, record number, date of birth, ZIP code, phone), such as `crf_export.csv` | No model at all. The values are invented, but the book uses this file to practice PHI handling, so it is treated as PHI |
+| Unpublished work | Unpublished methods, grant text, a PI's unreleased code | Only an institution-licensed deployment, with the PI's agreement |
+| R session contents | The objects a running R session holds, console output, printed data frames | Whatever the data loaded in that session may go to: a session holding PHI counts as PHI |
 | Protected health information (PHI) | Rows of a clinical extract, even 'only five' | Only a deployment your institution approved for PHI, under a business associate agreement (BAA) and no retention of prompts; often no model at all |
 | Data under a data use agreement (DUA) | ADNI and other controlled-access cohorts, and anything derived from them | Only what the DUA permits; many forbid it outright. Read the DUA first |
 | A sponsor's proprietary data or code | Trial data, SAS macros, unpublished results | Only a deployment the sponsor approved |
 
-: What may go where. When in doubt, send the dictionary and a
-synthetic row. {#tbl-ai-data-classes}
+: What may go where. 'Any tool your institution allows' means a
+tool and an account your institution's AI-use guidance permits.
+When in doubt, send the dictionary and a synthetic
+row. {#tbl-ai-data-classes}
 
 ### Agent safety
 
@@ -620,6 +653,26 @@ shows exactly what the agent did and `git restore` undoes it
 rather than allowing all of them, keep the agent inside the project
 directory, and never give it production credentials, cloud keys,
 or a database password.
+
+**Keep secrets and restricted data out of the agent's reach.** The
+project directory is where this book puts the `.Renviron` that
+holds API tokens (@sec-docker) and, often,
+`analysis/data/raw_data/`. 'Inside the project directory' therefore
+does not keep the agent away from either. Three mechanisms do so,
+in increasing order of strength. First, deny reads of `.Renviron`,
+`.env`, and the raw-data paths in the agent's permission settings
+(@sec-ai-tooling shows the syntax for one agent). This is the
+weakest of the three: such rules govern the agent's own file
+tools, not every program it runs, and R reads a project
+`.Renviron` at startup, so any `Rscript` the agent launches from
+the project directory has those keys in its environment. Second, run the agent on a copy of
+the project that has no `raw_data/` directory and no `.Renviron`,
+with synthetic files that carry no identifier columns in their
+place. Third, for unattended or long sessions, run the agent
+inside a container built from the project's Dockerfile
+(@sec-docker), with only that stripped copy mounted and no project
+credentials passed in. The second and third hold because the files
+are not there to read.
 
 **Treat what the agent reads as untrusted.** A downloaded file, a
 web page, an issue, or a package README can contain text written to
@@ -681,8 +734,9 @@ what do you send instead?
 Pasting it discloses it to whoever runs the model, whatever the
 purpose. Send the structure instead: the column names and types,
 the codebook's description of each site's coding, and one or two
-synthetic rows in the same format. Those rows are what the HF-HOME
-files exist to provide. The format is fully described without one
+synthetic rows in the same format, taken from an HF-HOME file with
+no identifier columns. Those rows are what the HF-HOME files exist
+to provide; `demographics.csv` is the exception, handled as PHI. The format is fully described without one
 real value.
 :::
 
@@ -728,6 +782,8 @@ for the HF-HOME compendium (display-only):
   the scripts (Habit 2).
 - Run code only against the synthetic files; do not print
   data rows into the conversation (Habit 12).
+- Never read raw_data/hfhome/demographics.csv or any table
+  built from its identifier columns; treat it as PHI.
 
 ## Code
 - Native pipe |>, <- for assignment, snake_case.
@@ -782,6 +838,17 @@ tools, lets an agent call it. The dated appendix (@sec-ai-tooling)
 shows the setup as of October 2026. The check is unchanged.
 Documentation tells the model what a function does, but not
 whether it was the right function to call.
+
+A tool that reads the running session can read whatever that
+session has loaded. A session that has loaded a real clinical
+extract exposes those rows to the model provider as readily as
+pasting them would, through a printed data frame, the console, or
+a description of an object (@tbl-ai-data-classes). Connect such a
+tool only to a session that holds public data or synthetic data
+with no identifier columns, never to one in which a restricted
+extract, or any file treated as PHI, is loaded, and limit which of
+the tool's functions the agent may call (@sec-ai-tooling shows how
+for `btw`).
 
 ### Provenance and disclosure
 
@@ -961,18 +1028,20 @@ Run the extraction step on the labeled rows and score it against
 the hand labels, exactly as you would score any other classifier.
 The chunk is display-only: `ellmer` is not installed in this
 environment, and the call needs an API key (@sec-ai-tooling has
-the setup):
+the setup). It was checked against the `ellmer` 0.5.2 reference
+documentation, not executed:
 
 ```r
 library(ellmer)
 
 classify_frequency <- function(med_text, model_id) {
   chat <- chat_anthropic(model = model_id)
-  chat$extract_data(
+  answer <- chat$chat_structured(
     paste("Dosing instruction:", med_text),
     type = type_enum(c("once daily", "twice daily",
                        "as needed", "other"))
   )
+  as.character(answer)
 }
 
 val_set$predicted <- vapply(val_set$med_text, classify_frequency,
@@ -983,6 +1052,14 @@ accuracy <- mean(val_set$predicted == val_set$label)
 accuracy
 table(predicted = val_set$predicted, true = val_set$label)
 ```
+
+Older code and tutorials call `chat$extract_data()` here. That
+method was renamed `chat$chat_structured()` in `ellmer` 0.2.0, and
+the old name was removed in 0.4.0, so it now errors: the Outdated
+API row of @tbl-ai-failures in practice. The `as.character()` call
+is there because the reference documentation describes an enum
+type as equivalent to a factor without saying which of the two
+comes back, and `vapply()` with `character(1)` rejects a factor.
 
 The confusion matrix matters more than the single accuracy number.
 Suppose an extraction step is 90% accurate overall but confuses
@@ -1214,7 +1291,7 @@ into the test file, so that the same test runs against both.
 
 | Step | Do | Guards against |
 |---|---|---|
-| Context | Send the dictionary, SAP section, style, and a synthetic row | Guessed names, types, and estimands |
+| Context | Send the dictionary, SAP section, style, and a synthetic row without identifiers | Guessed names, types, and estimands |
 | Constraints | Name packages, idioms, and prohibitions | New dependencies; edits to raw data or tests |
 | Criteria | Write the assertion or test first; ask for assumptions | Silent analytic choices |
 | Check | Read the diff, run edge cases, compare with a reference | Plausible, wrong output |
@@ -1240,7 +1317,8 @@ into the test file, so that the same test runs against both.
 1. Structure may go to any tool your institution allows: column
    names, a data dictionary, a schema, code, error messages,
    summaries without small cells, and synthetic rows that match
-   the schema. Rows of the trial data are protected health
+   the schema and carry no identifier columns (never HF-HOME's
+   `demographics.csv`, which the book handles as PHI). Rows of the trial data are protected health
    information or a sponsor's proprietary data, and may go only to
    a deployment approved for them under the governing agreements
    (a business associate agreement, the sponsor's approval, a data

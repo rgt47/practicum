@@ -3573,6 +3573,88 @@ The options are retained as the record of what was weighed.
 - The render used for the review was a structural check with frozen
   chunks; no book code was re-executed.
 
+### 14.8 Phase L implementation record (2026-11-27)
+
+Branch `refactor/phase-l`, squashed to one commit after a full
+re-execution of every changed chapter and a clean build of the book
+(HTML and PDF) and the three print volumes. Six editing agents worked
+in separate worktrees on disjoint files from one brief; the lead
+edited the shared files; a fresh read-only agent then judged each
+blocking fix against the diff, and its follow-ups were fixed before
+the final build.
+
+**Baseline.** Re-executing the Phase L chapters at HEAD with no edits
+(the book had rendered from October's frozen results) found four
+chapters that no longer ran: 17 and 23 (`naniar` missing), 18
+(`zzpower` missing), and 20 (the CI demo's 'isolated' child process
+found `janitor` in R's system library). No other printed number had
+moved.
+
+**Fixed.** All Phase L findings in 14.4: the nine blocking findings
+(R1-022, R1-045, R1-094, R1-133, R1-165, R1-261, R1-262, R1-263,
+R1-265); governance (R1-065, R1-090, R1-091, R1-092, R1-146, R1-230,
+R1-291, R1-168); HF-HOME consistency (R1-137, R1-180, R1-240, R1-155,
+R1-063, plus R1-178, R1-239, R1-246, R1-247); and R1-264, R1-006,
+R1-189, R1-176, R1-116, R1-225, R1-201, R1-198, R1-216. Beyond the
+list, the verifier and agents found and fixed a second MCSE-ratio bug
+in 06 (a solution divided new by old), a wrong tail probability in
+06, rows with calendar dates sent to an agent in 21, code-running
+`btw` tools and relative deny rules in Appendix H, an age-99
+'de-identified' release and a name-only identifier check in 25c, and
+shifted dates in the capstone's Safe Harbor release. New: the Before
+You Start page (decision 29), SAP section 7 and `@tbl-hfhome-facts`
+in 18, habit 3's 'Commit code, not protected data'.
+
+**Printed results that changed.** 24-adni, from the boundary fix
+(R1-225): three-year risk 31.3 to 36.7 percent (Kaplan-Meier 32.7 to
+38.1), held-out AUC 0.70 to 0.66, calibration slope 1.43 to 0.97,
+and Table 1 counts; every verdict was re-asserted. 17, 18, 25b, from
+anchoring the tipping point (R1-180, R1-137): the MAR cell moved
+from 2.48 to 2.62 and now equals the primary estimate, 2.62 (-0.75 to
+6.12); 25b's headline is the standardized estimate, 2.6 (-0.8 to
+6.1), not the Wald 2.5; the grid's classifications are unchanged (10
+benefit, 39 inconclusive, 0 harm).
+
+**Decisions made during the phase (2026-11-26 and 27; all as
+recommended).**
+
+| # | Decision | Resolution |
+|---|---|---|
+| 32 | HF-HOME timeline | Keep the SAP lock (2026-04-23) and seed; the pre-lock interim report in 11 is pooled, not by arm |
+| 33 | MCID | None; the SAP names only the designed reduction |
+| 34 | EF subgroup | Pre-specified in a new SAP section 7, supportive, not confirmatory |
+| 35 | Missing packages | `naniar` installed in the local library; `zzpower` chunks run only when it is installed |
+| 36 | Capstone raw files | All raw HF-HOME files stay local and git-ignored (checksums committed); CI tests run on fixtures |
+| 37 | Capstone age | The release top-codes age at 90 and the student's SAP says so; chapter 18's canonical SAP is unchanged |
+| 38 | Tipping-point method | Expected-value imputation of the delta-adjusted risk inside the primary's 2,000-resample bootstrap, replacing multiple imputation, so the MAR cell reproduces the primary exactly |
+| 39 | CI demo | Fails on a misspelled package (`janitr`), not by isolating the library |
+
+**Open items.**
+
+1. *Second readers (house rules 14 and 17).* A privacy officer or
+   compliance colleague for 02b, 02c, 25c, 25, 21, and Appendix H; a
+   biostatistician for 17, 18, 24, 25b, and 06. Phase L is committed
+   but not closed until they read it.
+2. *Safe Harbor day counts.* The capstone's release replaces dates
+   with day counts from the index discharge. HHS's own text on
+   intervals could not be opened (the site blocks automated access);
+   secondary sources accept intervals that cannot be reverse-
+   engineered to dates. Confirm with the privacy reader.
+3. *`outcomes.csv` and LLMs.* It carries full event and death
+   dates. The book leaves it out of the files that may be sent to an
+   approved tool; recommended to state explicitly that it is
+   identifier-bearing.
+4. *Palette contrast in 16.* The house orange is below the 3:1
+   graphical-object minimum the chapter teaches; the prose now says
+   so accurately. Changing the palette is a decision for Phase S.
+5. *R1-222 in 24.* The chapter calls an AUC of 0.75 to 0.80
+   'modest' while its own model now reaches 0.66; fix with R1-222.
+6. *Unverified.* `chat_structured()` with a bare `type_enum()` for
+   Anthropic (`ellmer` is not installed); the Duke trials' halting
+   sequence (IOM report not opened).
+7. *Housekeeping.* Remove the agent worktrees under
+   `.claude/worktrees/` and their branches after the merge.
+
 ## Principal sources
 
 - Dunlosky, J., et al. (2013). Improving students' learning with

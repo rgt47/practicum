@@ -595,12 +595,16 @@ open code license, however permissive.
 
 4. *Cumulative (uses @sec-federal-dmsp and @sec-renv).* Rebuild
    `manifest` from the Verification in @sec-federal-dmsp, and
-   extend it into a deposit manifest: add
-   a `destination` column (controlled-access repository or
-   Zenodo), add the codebook, `renv.lock`, and the Dockerfile as
-   rows, and write a `stopifnot()` that fails if anything bound
-   for an open repository is participant-level or has identifier
-   columns.
+   extend it into a deposit manifest. The raw files stay at the
+   institution; what leaves is a de-identified release derived
+   from them (@sec-deident-practice). Add a `destination` column
+   (not deposited, controlled-access repository, or Zenodo), add
+   the release files, the codebook, `renv.lock`, and the
+   Dockerfile as rows, and write a `stopifnot()` that fails if
+   any raw file is bound for a repository, if any file leaving
+   the institution has an identifier column or a column of dates
+   under any name, if any released age exceeds 90, or if anything
+   bound for an open repository is participant-level.
 5. *On your own work (no key).* Pick a recent biomedical paper in
    your field. Check whether its data and code are reachable at a
    persistent identifier, whether the access mode suits the data,
@@ -619,41 +623,126 @@ identifiers <- c("mrn", "first_name", "last_name", "dob", "zip",
                  "phone", "discharge_date", "rand_date",
                  "visit_date", "event_date", "readmit_date",
                  "death_date")
+read_text <- function(path) {
+  readr::read_csv(path, col_types = readr::cols(.default = "c"),
+                  progress = FALSE)
+}
+
+date_pattern <- paste(c("^\\d{4}-\\d{1,2}-\\d{1,2}([ T].*)?$",
+                        "^\\d{1,2}/\\d{1,2}/\\d{2,4}$",
+                        "^\\d{1,2}-[A-Za-z]{3}-\\d{2,4}$",
+                        "^(19|20)\\d{6}$"), collapse = "|")
+looks_like_date <- function(x) {
+  x <- x[!is.na(x) & x != ""]
+  length(x) > 0 && mean(grepl(date_pattern, x)) > 0.5
+}
+flagged_cols <- function(path) {
+  typed <- readr::read_csv(path, show_col_types = FALSE,
+                           progress = FALSE)
+  text <- read_text(path)
+  by_name <- intersect(names(text), identifiers)
+  by_class <- names(typed)[vapply(typed, inherits, logical(1),
+                                  c("Date", "POSIXt"))]
+  by_value <- names(text)[vapply(text, looks_like_date, logical(1))]
+  paste(union(by_name, union(by_class, by_value)), collapse = ", ")
+}
+
 files <- list.files(hf_dir, pattern = "\\.csv$")
 manifest <- tibble(
   file = files,
-  identifier_columns = vapply(files, \(f) {
-    cols <- names(readr::read_csv(file.path(hf_dir, f), n_max = 0,
-                                  show_col_types = FALSE))
-    paste(intersect(cols, identifiers), collapse = ", ")
-  }, character(1))
+  path = file.path(hf_dir, files),
+  identifier_columns = vapply(path, flagged_cols, character(1),
+                              USE.NAMES = FALSE)
 )
 
-deposit <- manifest |>
-  mutate(participant_level = TRUE,
-         destination = "Controlled access, de-identified release") |>
-  bind_rows(tibble(
-    file = c("README.md (codebook)", "renv.lock", "Dockerfile"),
-    identifier_columns = "",
-    participant_level = FALSE,
-    destination = "Zenodo (open)"
-  ))
+renamed <- file.path(tempdir(), "renamed.csv")
+read_text(file.path(hf_dir, "baseline.csv")) |>
+  rename(discharge_shifted = discharge_date) |>
+  readr::write_csv(renamed)
+stopifnot(grepl("discharge_shifted", flagged_cols(renamed)))
 
+release_dir <- file.path(tempdir(), "hfhome-release")
+dir.create(release_dir, showWarnings = FALSE)
+for (f in files) {
+  read_text(file.path(hf_dir, f)) |>
+    select(-any_of(identifiers)) |>
+    mutate(across(any_of("age"),
+                  \(a) as.character(pmin(as.integer(a), 90L)))) |>
+    readr::write_csv(file.path(release_dir, f))
+}
+
+raw <- manifest |>
+  mutate(stage = "raw", participant_level = TRUE,
+         destination = "Not deposited")
+release <- tibble(
+  file = file.path("release", files),
+  path = file.path(release_dir, files),
+  stage = "de-identified release",
+  identifier_columns = vapply(path, flagged_cols, character(1),
+                              USE.NAMES = FALSE),
+  participant_level = TRUE,
+  destination = "Controlled access"
+)
+deposit <- bind_rows(raw, release, tibble(
+  file = c("README.md (codebook)", "renv.lock", "Dockerfile"),
+  path = NA_character_,
+  stage = "documentation and environment",
+  identifier_columns = "",
+  participant_level = FALSE,
+  destination = "Zenodo (open)"
+))
+
+leaving <- deposit |> filter(destination != "Not deposited")
+leaving_data <- leaving |> filter(!is.na(path))
 open_files <- deposit |> filter(destination == "Zenodo (open)")
-stopifnot(!any(open_files$participant_level),
-          all(open_files$identifier_columns == ""))
-deposit |> select(file, participant_level, destination)
+released_ages <- unlist(lapply(leaving_data$path, \(p) {
+  as.integer(read_text(p)[["age"]])
+}))
+raw_max_age <- max(as.integer(
+  read_text(file.path(hf_dir, "demographics.csv"))$age))
+stopifnot(
+  raw_max_age > 90,
+  !any(unname(tools::md5sum(leaving_data$path)) %in%
+         unname(tools::md5sum(raw$path))),
+  all(leaving$identifier_columns == ""),
+  all(released_ages <= 90, na.rm = TRUE),
+  !any(open_files$participant_level)
+)
+deposit |> select(file, destination, identifier_columns)
 ```
 
-The two conditions encode two different rules, and the first is
-the one people forget. `labs.csv` and `medications.csv` carry no
-identifier column, so a check on identifier columns alone would
-let them go to Zenodo. They are still participant-level records,
-linked by `patient_id` to every other file. They belong under
-controlled access with the de-identified release. Even then the
-assertion is a structural check. It confirms that a listed
-identifier is absent, not that the data are safe to publish
-(@sec-deident-risk).
+The identifier check widens the one in @sec-federal-dmsp. A
+column is flagged if its name is on the list, if it reads as a
+date, or if most of its values look like a date in any of the
+export's formats. A renamed date column, such as a shifted
+`discharge_shifted`, is therefore still caught, and the small
+test above the release confirms that it is.
+
+The first condition only confirms that the raw data hold ages
+above 90, so that the age check below has something to catch.
+The other four encode four different rules. The first of them
+compares file contents: no data file that leaves may be
+byte-identical to a raw file, so a raw file copied into the
+release, under any name, stops the check. A deposit is built from
+the release, never from the export. The second checks every row
+that leaves, not only the open ones, so that an identifier cannot
+reach the controlled-access repository either. The third checks
+that no released age exceeds 90: the raw ages run to
+`r raw_max_age`, and the release top-codes them at 90. The fourth is the one people
+forget. `labs.csv` and `medications.csv` carry no identifier
+column, so a check on identifier columns alone would let their
+releases go to Zenodo. They are still participant-level records,
+linked by `patient_id` to every other file. Their de-identified
+versions belong under controlled access; the raw files never
+leave the institution.
+
+The release here is a stand-in that drops the listed columns and
+top-codes age. The release of @sec-deident-worked does more: it
+replaces the sequential `patient_id`, which carries enrollment
+order, with a random subject ID, and truncates ZIP codes. Even
+that release passes this assertion only as a structural check.
+The check confirms that a listed identifier is absent, not that
+the data are safe to publish (@sec-deident-risk).
 :::
 
 ## Cheat sheet

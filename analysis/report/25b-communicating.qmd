@@ -1,6 +1,7 @@
 # Communicating a Finished Analysis {#sec-communicating}
 
-The week after database lock, Dr. X sends a one-line email: 'So
+The week after database lock (the point after which the trial's
+data may no longer be edited), Dr. X sends a one-line email: 'So
 did it work?' For HF-HOME the honest answer is that the trial
 cannot tell. Its interval runs from a small harm to a benefit
 larger than the one it was designed to detect. Two easy replies
@@ -159,10 +160,10 @@ stopifnot(sum(rates$n) == nrow(trial),
 
 p_missing <- sum(rates$n_miss) / sum(rates$n)
 
-# Design assumptions from SAP section 8; the MCID is the
-# reduction the trial was designed to detect.
+# Design assumptions from SAP section 8. The SAP names no MCID;
+# design_diff is the reduction the trial was designed to detect.
 sap    <- list(p_usual = 0.25, p_home = 0.20, power = 0.80)
-mcid   <- 100 * (sap$p_usual - sap$p_home)
+design_diff <- 100 * (sap$p_usual - sap$p_home)
 n_eval <- ceiling(power.prop.test(p1 = sap$p_usual, p2 = sap$p_home,
                                   power = sap$power)$n)
 
@@ -177,21 +178,69 @@ rd_wald <- function(x, n) {
     p = 2 * pnorm(-abs(est / se)))
 }
 
-primary <- rd_wald(rates$events, rates$n_obs)
-diff    <- primary[["estimate"]]
-ci      <- primary[c("lower", "upper")]
-p_value <- primary[["p"]]
+# Supportive only: the unadjusted complete-case difference
+cc      <- rd_wald(rates$events, rates$n_obs)
+p_value <- cc[["p"]]
 
 rates
-round(primary[1:3], 1)
+round(cc[1:3], 1)
 ```
 
-The complete-case estimate uses the patients with an ascertained
-outcome. The SAP's primary estimator standardizes over baseline
-covariates (@sec-analysis-plan). Under randomization both target
-the same marginal risk difference, and the unadjusted version
-keeps the arithmetic visible. The cumulative exercise at the end
-of the chapter computes the standardized one.
+That is the unadjusted complete-case difference. It is a
+supportive summary, not the primary analysis. The SAP's primary
+estimator (section 8, @tbl-hfhome-facts) fits the covariate-adjusted
+logistic model to the ascertained patients, predicts every
+randomized patient's risk under each arm, averages, and takes the
+difference, with a percentile bootstrap interval:
+
+```{r}
+#| label: comm-primary
+analytic <- trial |>
+  left_join(read_hf("demographics.csv") |>
+              select(patient_id, age, sex),
+            by = "patient_id", relationship = "one-to-one",
+            unmatched = "error") |>
+  left_join(read_hf("baseline.csv") |>
+              select(patient_id, ef_pct, discharge_med_count),
+            by = "patient_id", relationship = "one-to-one",
+            unmatched = "error") |>
+  left_join(read_hf("randomization.csv") |> select(patient_id, site),
+            by = "patient_id", relationship = "one-to-one",
+            unmatched = "error")
+stopifnot(nrow(analytic) == nrow(trial),
+          !anyNA(analytic[c("age", "sex", "ef_pct",
+                            "discharge_med_count", "site")]))
+
+standardized_risk <- function(d) {
+  fit <- glm(event_30d ~ arm + age + sex + ef_pct +
+               discharge_med_count + site,
+             family = binomial, data = d[d$ascertained, ])
+  vapply(levels(d$arm), \(a) {
+    mean(predict(fit, newdata = mutate(d, arm = factor(
+      a, levels = levels(d$arm))), type = "response"))
+  }, numeric(1))
+}
+std_rd <- function(d) {
+  r <- standardized_risk(d)
+  100 * (r[["Usual care"]] - r[["Home health"]])
+}
+
+std_risk <- standardized_risk(analytic)
+diff     <- std_rd(analytic)
+set.seed(20260423)
+std_boot <- replicate(2000, std_rd(
+  analytic[sample(nrow(analytic), replace = TRUE), ]))
+ci <- setNames(quantile(std_boot, c(0.025, 0.975), names = FALSE),
+               c("lower", "upper"))
+
+round(c(estimate = diff, ci), 1)
+```
+
+Every HF-HOME result this chapter reports, in the memo and the
+responses to reviewers, is this standardized estimate. Under
+randomization the complete-case difference targets the same
+marginal risk difference, and here the two intervals classify the
+same way; a hidden assertion beside the memo checks that.
 
 ### The and/but/therefore skeleton
 
@@ -216,7 +265,7 @@ risk of readmission or death was
 `r sprintf("%.1f", diff)` percentage points lower with home
 health (95% confidence interval [CI] `r sprintf("%.1f", ci[1])`
 to `r sprintf("%.1f", ci[2])`), which is consistent both with no
-effect and with the `r mcid`-point reduction the trial was
+effect and with the `r design_diff`-point reduction the trial was
 designed to detect.'
 
 Three sentences, and the audience knows what you did, why, and
@@ -239,7 +288,7 @@ The final element is the one statisticians most often omit. It
 is also the one that does most to earn a skeptical audience's
 trust: state what would have changed your mind. For HF-HOME it
 is concrete. 'If the
-interval had excluded the `r mcid`-point reduction, I would be
+interval had excluded the `r design_diff`-point reduction, I would be
 telling you that home health does not work at the size we planned
 for; if the missing outcomes could plausibly tip the result, I
 would be telling you the conclusion rests on them.'
@@ -280,7 +329,15 @@ from nothing. It does not mean the effect is nothing.
 ### Four interval patterns
 
 What an interval licenses depends on where it sits relative to two
-lines: zero, and the MCID on either side of it. @fig-comm-patterns
+lines: zero, and the minimum clinically important difference
+(MCID) on either side of it. HF-HOME's SAP names no MCID. It names
+only the reduction the trial was designed to detect, from
+`r 100 * sap$p_usual`% to `r 100 * sap$p_home`%
+(@tbl-hfhome-facts). This chapter uses that design difference,
+`r design_diff` points, as HF-HOME's threshold, and says so each
+time. In practice an MCID is set separately, often smaller than
+the design difference, and the harm threshold need not equal the
+benefit threshold. @fig-comm-patterns
 shows the four patterns. It uses HF-HOME's own interval for the
 inconclusive one and illustrative values for the other three.
 @tbl-comm-patterns gives the claim each supports.
@@ -296,7 +353,7 @@ classify_interval <- function(lower, upper, mcid) {
   )
 }
 
-pattern <- classify_interval(ci[["lower"]], ci[["upper"]], mcid)
+pattern <- classify_interval(ci[["lower"]], ci[["upper"]], design_diff)
 
 patterns <- tibble(
   study    = c("Precise null", "HF-HOME (inconclusive)",
@@ -306,7 +363,7 @@ patterns <- tibble(
   lower    = c(-1.1, ci[["lower"]], 3.4, -7.6),
   upper    = c(1.7, ci[["upper"]], 10.2, -0.6)
 ) |>
-  mutate(pattern = classify_interval(lower, upper, mcid))
+  mutate(pattern = classify_interval(lower, upper, design_diff))
 
 stopifnot(patterns$pattern == patterns$intended,
           pattern == "Inconclusive")
@@ -316,7 +373,8 @@ patterns |> select(study, estimate, lower, upper, pattern)
 ```{r}
 #| label: fig-comm-patterns
 #| fig-cap: "Four interval patterns against zero (solid line) and
-#|   the MCID of plus or minus 5 points (dashed lines). Positive
+#|   HF-HOME's design difference of plus or minus 5 points
+#|   (dashed lines), standing in for an MCID. Positive
 #|   values are reductions in risk. Only HF-HOME's interval is
 #|   real; the other three are illustrative."
 #| fig-alt: "Four horizontal point-and-interval estimates on a risk
@@ -332,7 +390,7 @@ library(ggplot2)
 ggplot(patterns,
        aes(estimate, forcats::fct_rev(forcats::fct_inorder(study)))) +
   geom_vline(xintercept = 0) +
-  geom_vline(xintercept = c(-mcid, mcid), linetype = "dashed",
+  geom_vline(xintercept = c(-design_diff, design_diff), linetype = "dashed",
              color = "grey50") +
   geom_pointrange(aes(xmin = lower, xmax = upper)) +
   labs(x = "Risk difference, usual care minus home health (points)",
@@ -358,7 +416,7 @@ effects, and saying which ones makes the report informative.
 HF-HOME's interval rules out a benefit larger than
 `r sprintf("%.1f", ci[["upper"]])` points and a harm larger than
 `r sprintf("%.1f", -ci[["lower"]])` points. It cannot rule out no
-effect, and it cannot rule out the `r mcid`-point reduction the
+effect, and it cannot rule out the `r design_diff`-point reduction the
 trial was designed to detect. The sentence to write is: 'the trial
 was inconclusive; its interval is consistent with no effect and
 with a reduction of up to `r sprintf("%.1f", ci[["upper"]])`
@@ -433,9 +491,12 @@ Intervals (a) and (d) are precise nulls against an MCID of 5 and
 inconclusive against an MCID of 2: both include effects larger
 than 2 points. Interval (b) excludes zero whatever the MCID, and
 (c) reaches past -5, so it is inconclusive under either. The MCID
-is therefore part of the claim, which is why the SAP names it
-before the data arrive. Chosen afterward, it can be set to make
-any interval a precise null.
+is therefore part of the claim, which is why the threshold must
+be fixed in the SAP or protocol before the data arrive. Chosen
+afterward, it can be set to make any interval a precise null.
+HF-HOME's SAP fixes only the design difference; using it as the
+threshold is this chapter's stated choice, not an MCID the SAP
+names.
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -458,16 +519,18 @@ defensible only if the interval lay wholly inside $(-2, 2)$.
 ## What would change the conclusion {#sec-communicating-sensitivity}
 
 `r sprintf("%.1f%%", 100 * p_missing)` of HF-HOME's patients have
-no ascertainable outcome. The complete-case estimate is valid if
-loss to the state health-information exchange is unrelated to
-the outcome given arm. No data can confirm that. The SAP's
-section 11 therefore pre-specifies a two-dimensional
-tipping-point analysis (@sec-missing-trials). Unascertained
-patients in each arm are assigned $\delta$ times the risk of
-their observed peers in that arm. The two values, $\delta_U$
-(usual care) and $\delta_H$ (home health), are varied
-independently from 0.5 to 2. The cell with
-$\delta_U = \delta_H = 1$ is missing at random (MAR). Every
+no ascertainable outcome. The primary estimate is valid if loss to
+the state health-information exchange is unrelated to the outcome
+given arm and the SAP's adjustment covariates. No data can confirm
+that. The SAP's section 11 therefore pre-specifies a
+two-dimensional tipping-point analysis (@sec-missing-trials),
+anchored to the primary estimator. Unascertained patients in each
+arm are assigned $\delta$ times the risk the SAP's outcome model
+predicts for them, and the model is refitted and standardized as
+in the primary analysis. The two values, $\delta_U$ (usual care)
+and $\delta_H$ (home health), are varied independently from 0.5
+to 2. The cell with $\delta_U = \delta_H = 1$ is the primary
+analysis itself (MAR given arm and the covariates). Every
 randomized patient stays in the denominator. The report names
 every combination that would change the conclusion, in either
 direction.
@@ -475,33 +538,59 @@ direction.
 ### The grid on the running study
 
 The code is the same as the worked example in @sec-missing-trials,
-with the same seed, so the two chapters report the same grid.
+with the same seed, so the two chapters report the same grid. It
+uses the `analytic` data and the 2,000 bootstrap resamples of the
+primary analysis above, with no multiple imputation: each
+unascertained patient's delta-adjusted risk enters as an expected
+outcome. The grid sits inside the primary bootstrap so that its
+MAR cell reproduces the primary estimate and interval.
 
 ```{r}
 #| label: comm-sensitivity
-set.seed(20260423)
-arms <- rates |>
-  transmute(arm, n, n_mis = n_miss, events, n_obs)
+# SAP section 8: the design matrix as randomized, and with every
+# patient assigned to each arm in turn, for standardization
+sap_terms <- ~ arm + age + sex + ef_pct + discharge_med_count + site
+set_arm <- function(a) {
+  mutate(analytic, arm = factor(a, levels = levels(arm)))
+}
+X   <- model.matrix(sap_terms, analytic)
+X_u <- model.matrix(sap_terms, set_arm("Usual care"))
+X_h <- model.matrix(sap_terms, set_arm("Home health"))
+y     <- analytic$event_30d
+seen  <- analytic$ascertained
+usual <- analytic$arm == "Usual care"
 
-tip_cell <- function(delta_usual, delta_home, m = 50) {
-  draws <- replicate(m, {
-    p <- rbeta(2, arms$events + 1, arms$n_obs - arms$events + 1)
-    p_mis <- pmin(1, p * c(delta_usual, delta_home))
-    risk <- (arms$events + rbinom(2, arms$n_mis, p_mis)) / arms$n
-    c(est = risk[1] - risk[2], var = sum(risk * (1 - risk) / arms$n))
-  })
-  q_bar <- mean(draws["est", ])
-  b <- var(draws["est", ])
-  t_var <- mean(draws["var", ]) + (1 + 1 / m) * b
-  df <- (m - 1) * (1 + mean(draws["var", ]) / ((1 + 1 / m) * b))^2
-  half <- qt(0.975, df) * sqrt(t_var)
-  100 * c(estimate = q_bar, lower = q_bar - half, upper = q_bar + half)
+deltas <- expand.grid(delta_usual = seq(0.5, 2, by = 0.25),
+                      delta_home  = seq(0.5, 2, by = 0.25))
+
+# Standardized risk difference (points) in every cell, for the
+# patients indexed by i: all of them, or a bootstrap resample.
+# quasibinomial() because the imputed outcomes are fractional.
+tip_grid <- function(i) {
+  x <- X[i, ]
+  obs <- seen[i]
+  y_i <- y[i]
+  fit <- glm.fit(x[obs, ], y_i[obs], family = quasibinomial())
+  risk_mis <- plogis(drop(x[!obs, ] %*% fit$coefficients))
+  vapply(seq_len(nrow(deltas)), \(k) {
+    delta <- ifelse(usual[i][!obs], deltas$delta_usual[k],
+                    deltas$delta_home[k])
+    y_i[!obs] <- pmin(1, delta * risk_mis)
+    b <- glm.fit(x, y_i, family = quasibinomial(),
+                 start = fit$coefficients)$coefficients
+    100 * (mean(plogis(X_u[i, ] %*% b)) -
+             mean(plogis(X_h[i, ] %*% b)))
+  }, numeric(1))
 }
 
-grid <- expand.grid(delta_usual = seq(0.5, 2, by = 0.25),
-                    delta_home  = seq(0.5, 2, by = 0.25))
-grid <- cbind(grid, t(mapply(tip_cell, grid$delta_usual,
-                             grid$delta_home)))
+set.seed(20260423)
+estimate <- tip_grid(seq_len(nrow(analytic)))
+boot <- replicate(2000, tip_grid(sample(nrow(analytic),
+                                        replace = TRUE)))
+
+grid <- cbind(deltas, estimate = estimate,
+              lower = apply(boot, 1, quantile, 0.025),
+              upper = apply(boot, 1, quantile, 0.975))
 grid$conclusion <- with(grid, ifelse(lower > 0, "Benefit",
                                      ifelse(upper < 0, "Harm",
                                             "Inconclusive")))
@@ -512,6 +601,13 @@ n_harm   <- sum(grid$conclusion == "Harm")
 min_gap  <- min(benefit$delta_usual - benefit$delta_home)
 tip_usual <- min(benefit$delta_usual[benefit$delta_home == 1])
 
+# The assumed risk behind tip_usual, among unascertained
+# usual-care patients, and what the model predicts for them
+fit_obs  <- glm.fit(X[seen, ], y[seen], family = quasibinomial())
+pred_mis <- plogis(drop(X[!seen & usual, ] %*% fit_obs$coefficients))
+mar_risk <- mean(pred_mis)
+tip_risk <- mean(pmin(1, tip_usual * pred_mis))
+
 table(grid$conclusion)
 benefit |> arrange(delta_home, delta_usual) |> head(10)
 ```
@@ -519,10 +615,11 @@ benefit |> arrange(delta_home, delta_usual) |> head(10)
 ```{r}
 #| label: fig-comm-tipping
 #| fig-cap: "Two-dimensional tipping point for HF-HOME, as a
-#|   main-text figure. Each cell is the pooled risk difference
-#|   (points) when unascertained patients in each arm have delta
-#|   times the risk of their observed peers; fill shows the
-#|   conclusion of its 95% interval. The cell at (1, 1) is MAR."
+#|   main-text figure. Each cell is the standardized risk
+#|   difference (points) when unascertained patients in each arm
+#|   have delta times the risk the SAP's outcome model predicts
+#|   for them; fill shows the conclusion of its 95% interval. The
+#|   cell at (1, 1) is the primary analysis."
 #| fig-alt: "Seven-by-seven grid of tiles, delta for usual care on
 #|   the horizontal axis and delta for home health on the vertical
 #|   axis, each from 0.5 to 2. Each tile is labeled with its risk
@@ -547,19 +644,22 @@ ggplot(grid, aes(delta_usual, delta_home, fill = conclusion)) +
 
 ### Reading the grid
 
-Under MAR (the cell at 1, 1) the result is inconclusive, as the
-complete-case analysis is. Of the `r nrow(grid)` combinations,
+The cell at (1, 1) is the primary analysis, and it is
+inconclusive. Of the `r nrow(grid)` combinations,
 `r nrow(benefit)` conclude benefit. In every one of them
 $\delta_U$ exceeds $\delta_H$ by at least `r min_gap`. That is,
 unascertained usual-care patients would have to fare markedly
-worse than their observed peers, relative to unascertained
-home-health patients. Suppose home-health patients lost to the
-exchange fared like those retained ($\delta_H = 1$). Benefit
-then requires $\delta_U \ge `r tip_usual`$, a 30-day risk of
-`r sprintf("%.0f%%", 100 * tip_usual * rates$rate[1])` among
-unascertained usual-care patients against
-`r sprintf("%.0f%%", 100 * rates$rate[1])` among those observed.
-The number of combinations that conclude harm is `r n_harm`.
+worse than the model predicts from their covariates, relative to
+unascertained home-health patients. Suppose home-health patients
+lost to the exchange fared as the model predicts
+($\delta_H = 1$). Benefit then requires
+$\delta_U \ge `r tip_usual`$, a mean 30-day risk of
+`r sprintf("%.0f%%", 100 * tip_risk)` among unascertained
+usual-care patients, against the
+`r sprintf("%.0f%%", 100 * mar_risk)` the model predicts for them
+and the `r sprintf("%.0f%%", 100 * rates$rate[1])` observed among
+ascertained usual-care patients. The number of combinations that
+conclude harm is `r n_harm`.
 
 That is the paragraph the memo and the paper need. It is
 followed by one sentence of clinical judgment that no grid
@@ -571,20 +671,27 @@ corner of the grid is not a finding. It describes an assumption
 under which there would be one.
 
 ::: {.callout-tip title='Verification'}
-The MAR cell should reproduce the complete-case estimate, and
-every benefit cell should lie where $\delta_U > \delta_H$, as the
-text claims:
+The MAR cell should reproduce the primary estimate and its
+interval, computed above by a separate route (`glm()` and
+`predict()` over the same bootstrap resamples), and every benefit
+cell should lie where $\delta_U > \delta_H$, as the text claims:
 
 ```{r}
 #| label: comm-sensitivity-verify
-round(c(complete_case = diff, mar_cell = mar$estimate), 2)
-stopifnot(abs(diff - mar$estimate) < 0.5,
-          mar$conclusion == pattern,
-          all(benefit$delta_usual > benefit$delta_home))
+round(c(primary = diff, mar_cell = mar$estimate,
+        primary_lower = ci[["lower"]], mar_lower = mar$lower,
+        primary_upper = ci[["upper"]], mar_upper = mar$upper), 3)
+stopifnot(abs(diff - mar$estimate) < 1e-6,
+          abs(ci[["lower"]] - mar$lower) < 1e-4,
+          abs(ci[["upper"]] - mar$upper) < 1e-4,
+          mar$conclusion == "Inconclusive",
+          all(benefit$delta_usual > benefit$delta_home),
+          tip_risk > mar_risk)
 ```
 :::
 
 ::: {.callout-warning title='Pitfall'}
+
 **A one-directional tipping-point rule reports 'robust' for a
 result with nothing to tip.** An earlier version of the HF-HOME SAP
 raised $\delta$ in the home-health arm 'until the interval includes
@@ -636,19 +743,19 @@ already made the harder commitment.
 ```{r}
 #| label: soln-25b-2
 grid |> filter(delta_usual == 1, conclusion == "Benefit")
-sprintf("%.0f%%", 100 * tip_usual * rates$rate[1])
+sprintf("%.0f%%", 100 * tip_risk)
 ```
 
 No combination with $\delta_U = 1$ concludes benefit. Lowering
 the assumed risk among unascertained home-health patients alone,
-even to half their peers' risk, does not move the interval off
-zero.
+even to half their model-predicted risk, does not move the
+interval off zero.
 The sentence: 'the result would become a benefit only if
-unascertained usual-care patients had a 30-day risk of
-`r sprintf("%.0f%%", 100 * tip_usual * rates$rate[1])` or more,
-against `r sprintf("%.0f%%", 100 * rates$rate[1])` among those we
-observed, while unascertained home-health patients fared like
-theirs'. Writing the risk, not $\delta$, is what lets a clinician
+unascertained usual-care patients had a mean 30-day risk of
+`r sprintf("%.0f%%", 100 * tip_risk)` or more, against the
+`r sprintf("%.0f%%", 100 * mar_risk)` predicted for them from
+their covariates, while unascertained home-health patients fared
+as predicted'. Writing the risk, not $\delta$, is what lets a clinician
 judge plausibility.
 :::
 
@@ -722,7 +829,7 @@ difference that was not statistically significant
 HF-HOME is inconclusive: home health lowered 30-day readmission
 or death by `r sprintf("%.1f", diff)` points (95% CI
 `r sprintf("%.1f", ci[1])` to `r sprintf("%.1f", ci[2])`),
-consistent with no effect and with the `r mcid`-point reduction
+consistent with no effect and with the `r design_diff`-point reduction
 we planned for. I recommend we publish it as inconclusive, not
 negative. The missing outcomes do not plausibly change this (see
 the tipping-point grid). I can draft methods and results in two
@@ -743,8 +850,12 @@ the principal threat in four sentences.
 #| include: false
 # The memo's words (inconclusive, no harm region) are written for
 # this result; stop the render if a data correction changes it.
+# The supportive complete-case difference must classify as the
+# primary does, or the chapter's claim that they agree is false.
 stopifnot(pattern == "Inconclusive", n_harm == 0,
-          all(rates$n_obs >= n_eval))
+          all(rates$n_obs >= n_eval),
+          classify_interval(cc[["lower"]], cc[["upper"]],
+                            design_diff) == pattern)
 ```
 
 > **To:** Dr. X, Cardiology
@@ -755,9 +866,10 @@ stopifnot(pattern == "Inconclusive", n_harm == 0,
 > visits within seven days of discharge lowered 30-day readmission
 > or death by `r sprintf("%.1f", diff)` percentage points (95% CI
 > `r sprintf("%.1f", ci[1])` to `r sprintf("%.1f", ci[2])`; from
-> `r sprintf("%.1f%%", 100 * rates$rate[1])` to
-> `r sprintf("%.1f%%", 100 * rates$rate[2])`). The interval
-> includes both no effect and the `r mcid`-point reduction the
+> `r sprintf("%.1f%%", 100 * std_risk[["Usual care"]])` to
+> `r sprintf("%.1f%%", 100 * std_risk[["Home health"]])`,
+> standardized over all randomized patients). The interval
+> includes both no effect and the `r design_diff`-point reduction the
 > trial was designed to detect.
 >
 > **Request.** Approval to write the primary manuscript reporting
@@ -770,14 +882,15 @@ stopifnot(pattern == "Inconclusive", n_harm == 0,
 >
 > - Design: `r format(nrow(trial), big.mark = ",")` patients,
 >   1:1 randomized, stratified by site and ejection fraction,
->   analyzed as pre-specified in SAP v1.0, tagged before
->   unblinding. Both arms reached the
+>   analyzed as pre-specified in SAP v1.0 (the standardized
+>   estimate of section 8), tagged at database lock, before any
+>   analysis of outcomes by arm. Both arms reached the
 >   `r format(n_eval, big.mark = ",")` evaluable patients the plan
 >   required; this is not an underpowered trial.
 > - Estimate: the interval rules out a benefit larger than
 >   `r sprintf("%.1f", ci[2])` points and a harm larger than
 >   `r sprintf("%.1f", -ci[1])` points. It cannot distinguish a
->   `r mcid`-point benefit from none.
+>   `r design_diff`-point benefit from none.
 > - Principal threat: `r sprintf("%.1f%%", 100 * p_missing)` of
 >   patients had no outcome ascertainable from the state
 >   health-information exchange. In the pre-specified
@@ -798,17 +911,18 @@ stopifnot(pattern == "Inconclusive", n_harm == 0,
 > 3. Single health system. External validity is unaddressed.
 >
 > **Next.** Draft methods and results in two weeks, with the
-> interval plotted against zero and the `r mcid`-point MCID and
+> interval plotted against zero and the `r design_diff`-point
+> design difference and
 > the tipping-point grid as main-text figures (one day). I
-> recommend no subgroup analyses beyond the pre-specified
-> ejection-fraction strata.
+> recommend no subgroup analyses beyond the pre-specified,
+> supportive ejection-fraction subgroup (SAP section 7).
 
 @tbl-comm-memo-anatomy labels the five parts of the memo and the
 test each passes.
 
 | Part | In this memo | The PI's question it answers | Test |
 |---|---|---|---|
-| Finding | 'Inconclusive', the estimate, the interval, the MCID | What happened? | Readable alone, with the number and its meaning |
+| Finding | 'Inconclusive', the estimate, the interval, the design difference | What happened? | Readable alone, with the number and its meaning |
 | Request | Publish as inconclusive; deposit the data | What do you want from me? | A decision the PI can make |
 | What you should know | Design, what the interval rules out, the missing outcomes | Can I trust it? | Three lines, one threat |
 | Caveats, ranked | Missing outcomes, open label, single system | What could change it? | Ordered by how much |
@@ -828,7 +942,8 @@ instead of from you will not trust the next memo.
 ::: {.callout-important title='LLM prompt'}
 > **Context.** I am writing a one-page memo to a clinical PI on a
 > two-arm trial. Attached: the estimate and 95% interval for the
-> risk difference, the MCID from the SAP, the share of missing
+> risk difference, the threshold the SAP fixes (for HF-HOME, the
+> design difference), the share of missing
 > outcomes, and the conclusion of each cell of a pre-specified
 > tipping-point grid. The result is inconclusive.
 >
@@ -917,7 +1032,8 @@ should get the argument.
 
 **Show the estimate with its uncertainty, once, and large.** For
 HF-HOME that is the inconclusive row of @fig-comm-patterns on its
-own: the point and interval, a line at zero, and the MCID marked,
+own: the point and interval, a line at zero, and the design
+difference marked,
 drawn with `geom_pointrange()` as in @sec-graphics. It is the
 single most important object in the talk. Do not bury it in a
 regression table, and do not show a regression table unless someone
@@ -947,7 +1063,7 @@ shown this. The bar also invites the reader to compare lengths,
 as if `r sprintf("%.1f", diff)` points were the effect, when any value
 from `r sprintf("%.1f", ci[1])` to `r sprintf("%.1f", ci[2])` is
 consistent with the data. A point-and-interval plot against zero
-and the MCID fixes both.
+and the design difference fixes both.
 :::
 
 ### A plain-language summary
@@ -1203,7 +1319,7 @@ CONSORT does. A team whose primary analysis disappointed can be
 tempted to describe a randomized trial's secondary, descriptive
 comparison using STROBE's looser framing. The guideline follows the
 design, not the result, and the SAP or protocol should name it
-before unblinding.
+before any comparison of outcomes by arm.
 :::
 
 ### Exercises
@@ -1257,9 +1373,11 @@ reviewer failed to read the paper, even when they plainly did not.
 
 **Do not let a request change the inferential status of an
 analysis.** This is the statistical judgment at the center of the
-genre. A reviewer who asks for a subgroup analysis is asking for an
-analysis that was not pre-specified. Perform it, report it, and
-label it exploratory. The temptation, real because the reviewer
+genre. A reviewer who asks for a subgroup analysis the plan did
+not pre-specify is asking for an exploratory one. Perform it,
+report it, and label it exploratory. A subgroup the plan did
+pre-specify keeps the status the plan gave it, and no more. The
+temptation, real because the reviewer
 holds the decision, is to fold it into the results as though it had
 been planned; the request does not launder the inference, and
 @sec-analysis-plan exists to prevent exactly that. The same holds in
@@ -1272,8 +1390,8 @@ interval licenses.
 Every number in the responses is computed. Those for Comment 1.3
 come from the sensitivity chunk above. The subgroup figures for
 Comment 2.1 come from the chunk below, which splits the
-ascertained patients by the pre-specified ejection-fraction (EF)
-stratum.
+ascertained patients by ejection-fraction (EF) stratum, the one
+subgroup the SAP pre-specifies, as supportive (section 7).
 
 ```{r}
 #| label: comm-subgroup
@@ -1295,8 +1413,9 @@ rd_preserved <- by_stratum$rd[by_stratum$ef_stratum == "Preserved EF"]
 z_int <- (rd_reduced - rd_preserved) / sqrt(sum(by_stratum$se^2))
 p_int <- 2 * pnorm(-abs(z_int))
 
-# The reviewer's premise, which the response below concedes
-stopifnot(rd_reduced > rd_preserved)
+# The reviewer's premise, which the response below concedes, and
+# the response's 'well within sampling variation'
+stopifnot(rd_reduced > rd_preserved, p_int > 0.2)
 by_stratum
 round(c(z = z_int, p = p_int), 2)
 ```
@@ -1330,15 +1449,16 @@ round(c(z = z_int, p = p_int), 2)
 > (`r sprintf("%.1f", rd_reduced)` vs
 > `r sprintf("%.1f", rd_preserved)` points), and the test of
 > interaction gives p = `r sprintf("%.2f", p_int)`. We respectfully
-> decline to present it as a primary finding. It was not
-> pre-specified as one: the SAP, deposited before unblinding,
-> names a single primary analysis in the full randomized
-> population, and promoting a stratum chosen after seeing the
-> data would make its error rate uninterpretable. The trial was
-> also not powered for interaction, and a difference of this size
-> between strata is well within what sampling variation produces
-> under a common effect. We report it as exploratory (Results,
-> p. 14).
+> decline to present it as a primary finding. Ejection-fraction
+> stratum was a stratification factor and the one pre-specified
+> subgroup analysis (SAP section 7), specified as supportive, not
+> as a confirmatory hypothesis; the SAP spends its alpha on the
+> primary analysis alone. The trial was not powered for
+> interaction, and a difference of this size between strata is
+> well within what sampling variation produces under a common
+> effect. We report it as a pre-specified supportive analysis
+> (Results, p. 14), distinguished from the primary as CONSORT
+> asks [@moher2025consort].
 >
 > **Comment 2.4.** *'The primary analysis is not significant. The
 > conclusion should state that home-health visits do not reduce
@@ -1346,7 +1466,7 @@ round(c(z = z_int, p = p_int), 2)
 >
 > We respectfully disagree, on the evidence. The 95% interval,
 > `r sprintf("%.1f", ci[1])` to `r sprintf("%.1f", ci[2])` points,
-> includes the `r mcid`-point reduction the trial was designed to
+> includes the `r design_diff`-point reduction the trial was designed to
 > detect, so the data do not exclude a clinically important
 > benefit; 'do not reduce' would require an interval inside the
 > range of clinical indifference. We have revised the Conclusion
@@ -1374,7 +1494,7 @@ defensive, and each tells the editor where to look.
 | Comment | Posture | Response in one line | Change made |
 |---|---|---|---|
 | 1.3 Missing-data sensitivity | Concede | Pre-specified; now in the main text, with the cells that would tip | Results p. 12, Figure 3, Discussion p. 18 |
-| 2.1 Promote the subgroup | Perform, decline to reframe | Reported as exploratory; not pre-specified, not powered | Table S7, Results p. 14 |
+| 2.1 Promote the subgroup | Perform, decline to reframe | Reported as pre-specified supportive; not confirmatory, not powered | Table S7, Results p. 14 |
 | 2.4 Call the trial negative | Defend | The interval includes the planned effect | Conclusion p. 20 states what is ruled out |
 | 3.2 Use a Cox model | Defend | No censoring; the estimand is a fixed-horizon risk difference | Methods p. 7 |
 
@@ -1385,7 +1505,8 @@ The first response was cheap to write because of infrastructure
 built earlier. The sensitivity analysis existed because the SAP
 pre-specified it. Promoting its figure took a day because the
 compendium rebuilds with one command. The claim that the plan
-predates unblinding is verifiable because the SAP was tagged in
+predates the first analysis of outcomes by arm is verifiable
+because the SAP was tagged in
 Git (@sec-analysis-plan) and deposited at the registry. This is
 where the infrastructure chapters of this book repay the effort,
 six months after you last thought about the analysis.
@@ -1442,9 +1563,10 @@ a technical one.
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
-**Question.** In Comment 2.1 the response reports the interaction
-p-value. Why does it decline the reviewer's request even if that
-p-value had been 0.03?
+**Question.** Suppose the reviewer had instead asked you to
+promote the subgroup of patients over 75, which the SAP does not
+name, and its interaction p-value were 0.03. Why would you still
+decline?
 
 **Answer.** Because the objection is to the inferential status,
 not to the size of the p-value. A subgroup chosen after the data
@@ -1452,7 +1574,9 @@ were seen, in a trial not powered for interaction, has an error
 rate no one can state. A small p-value from it is one draw from
 the garden of forking paths (@sec-analysis-plan). The response would
 report the p-value, label the analysis exploratory, and propose
-prospective testing.
+prospective testing. The EF subgroup of Comment 2.1 differs in
+label, not in force: pre-specified, it is reported as supportive,
+but it spends no alpha and cannot become confirmatory.
 :::
 
 ## Peer review as a practice {#sec-communicating-review}
@@ -1468,7 +1592,7 @@ colleague's analysis, ask the questions in
 |---|---|---|
 | What is the claim, in one sentence? | Abstract, first line of the memo | Inconclusive, with the interval |
 | Is the interval interpreted, not merely printed? | Results, Conclusion | Yes: what it rules out is stated |
-| Is the primary analysis the pre-specified one, verifiably? | The SAP tag and its date, not the prose | SAP v1.0 tag precedes unblinding |
+| Is the primary analysis the pre-specified one, verifiably? | The SAP tag and its date, not the prose | SAP v1.0 tag precedes the first analysis of outcomes by arm |
 | What is the denominator, and does it match the flow diagram? | Flow diagram, analysis code | All randomized in the sensitivity grid; ascertained in the complete case |
 | Which assumption, if wrong, would most change the conclusion, and is it named? | Discussion, sensitivity analyses | Missing outcomes; the tipping-point grid |
 | Could I re-run it? | The compendium, its lockfile, its build command | One command rebuilds every number |
@@ -1531,16 +1655,16 @@ adjustment than by a test.
 
 ## Cumulative practice
 
-7. *Cumulative (uses @sec-analysis-plan and @sec-joins).* The SAP's
-   primary estimator is not the complete-case difference above but
-   a standardized one: a logistic regression of the outcome on arm,
-   age, sex, ejection fraction, discharge medication count, and
-   site, fitted to ascertained patients; predict every randomized
-   patient's risk under each arm, average, and take the difference,
-   with a bootstrap percentile interval. Join the four files you
-   need with declared relationships, compute the estimate, classify
-   its interval with `classify_interval()`, and say whether any
-   sentence of the memo would change.
+7. *Cumulative (uses @sec-analysis-plan and @sec-joins).*
+   Reproduce the memo's primary estimate on your own, without the
+   chapter's `comm-primary` chunk: a logistic regression of the
+   outcome on arm, age, sex, ejection fraction, discharge
+   medication count, and site, fitted to ascertained patients;
+   predict every randomized patient's risk under each arm,
+   average, and take the difference, with a bootstrap percentile
+   interval. Join the four files you need with declared
+   relationships, compute the estimate, classify its interval with
+   `classify_interval()`, and confirm that you match the memo.
 8. *On your own work (no key).* Take the last analysis you
    completed. Write its and/but/therefore in three sentences, then
    the five-part memo, and give it to a colleague who does not
@@ -1585,16 +1709,18 @@ std_boot <- replicate(2000, standardized_rd(
 std_ci <- quantile(std_boot, c(0.025, 0.975))
 
 round(c(estimate = std_est, std_ci), 1)
-classify_interval(std_ci[[1]], std_ci[[2]], mcid)
+classify_interval(std_ci[[1]], std_ci[[2]], design_diff)
+stopifnot(abs(std_est - diff) < 1e-8,
+          max(abs(std_ci - ci)) < 1e-8)
 ```
 
 The standardized estimate is
 `r sprintf("%.1f", std_est)` points (95% bootstrap interval
 `r sprintf("%.1f", std_ci[[1]])` to `r sprintf("%.1f", std_ci[[2]])`),
-close to the complete-case `r sprintf("%.1f", diff)`, as
-randomization implies. The covariate adjustment changes the
-precision a little and the conclusion not at all. The memo's
-words therefore stand, and only its numbers would be replaced.
+the memo's numbers exactly, since the procedure and the seed are
+the same. The unadjusted complete-case difference,
+`r sprintf("%.1f", cc[["estimate"]])` points, is close to it, as
+randomization implies, and its interval classifies the same way.
 We note that the bootstrap resamples all randomized patients and
 refits on the ascertained ones inside each resample. The
 averaging is therefore always over the full randomized
@@ -1615,7 +1741,7 @@ four-file join safe to trust without inspection.
 | Write the memo | Finding, request, three facts, ranked caveats, next | A memo that is filed and forgotten |
 | Show the estimate | Point and interval, zero and MCID marked | Bars and tables that hide uncertainty |
 | Answer a reviewer | Quote, respond, say where it changed | An editor hunting for the change |
-| Respond to a subgroup request | Perform, report, label exploratory | Laundering an exploratory result |
+| Respond to a subgroup request | Perform, report; label exploratory unless the SAP pre-specified it, and then as the SAP labels it | Laundering an exploratory result |
 
 : Communicating a finished analysis at a glance.
 {#tbl-comm-cheat-sheet}
@@ -1656,7 +1782,8 @@ four-file join safe to trust without inspection.
    HF-HOME's does, the result is inconclusive, and the honest
    report names what the interval rules out and what it cannot.
 3. Three things, all argued for on other grounds. A pre-specified
-   analysis plan tagged in Git before data lock
+   analysis plan tagged in Git at database lock, before any
+   analysis of outcomes by arm
    (@sec-analysis-plan), so that you can show which analysis was
    primary and when it was fixed. A compendium that rebuilds with
    one command (@sec-rrtools, @sec-zzcollab), so that changing the

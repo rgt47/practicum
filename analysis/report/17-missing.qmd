@@ -432,8 +432,12 @@ Unascertainment is nearly equal in the two arms and is driven by
 residence, which is observed. That rules out MCAR in the strict
 sense and is consistent with MAR given area. It cannot rule out
 that patients who moved fared differently from those who stayed.
-The sensitivity analysis in @sec-missing-trials addresses that
-possibility.
+The SAP's primary analysis (@tbl-hfhome-facts) assumes MAR given
+arm and its adjustment covariates, and area is not among them.
+That is enough only if area does not predict the outcome once those
+covariates are known; the worked example in @sec-missing-trials
+checks it, and its sensitivity analysis addresses the possibility
+that the assumption fails.
 
 ::: {.callout-warning title='Pitfall'}
 **A missing-value code read as a number shrinks the missingness and
@@ -1093,45 +1097,83 @@ statistical analysis plan (SAP) in @sec-analysis-plan-worked.
 ### Worked example: a two-dimensional tipping point for HF-HOME
 
 HF-HOME's outcome is binary, so the shift is on the risk scale, as
-in the SAP (@sec-analysis-plan). That is, unascertained patients in
-each arm are assigned $\delta$ times the risk of their observed
-peers. Each cell of the grid below is a multiple imputation with
-$M = 50$. The arm's risk is drawn from its posterior given the
-observed patients, multiplied by that arm's $\delta$, and used to
-draw outcomes for its unascertained patients. The risk difference,
-usual care minus home health, is pooled by Rubin's rules. The
-estimator here is the unadjusted difference. The SAP's primary
-estimator, by contrast, standardizes over baseline covariates.
+in section 11 of the SAP (@sec-analysis-plan-worked). The grid is
+anchored to the SAP's primary estimator (@tbl-hfhome-facts), so
+that only the missing-data assumption varies from cell to cell.
+The section 8 logistic model, fitted to the ascertained patients,
+predicts each unascertained patient's risk from their arm and
+covariates. That risk is multiplied by the arm's $\delta$, capped
+at 1, and used as the patient's expected outcome. The model is
+then refitted to all randomized patients and standardized: every
+patient's risk is predicted under each arm, averaged, and
+differenced, usual care minus home health. Unlike the delta
+adjustment above, no multiple imputation is involved: the interval
+is the percentile interval over the primary analysis's 2,000
+bootstrap resamples, each repeating the whole procedure. The grid
+sits inside the primary bootstrap so that its MAR cell reproduces
+the primary estimate and interval: at $\delta = 1$ in both arms
+the refitted model is the original fit, so that cell is the
+primary analysis.
 
 ```{r}
 #| label: miss-hfhome-tipping
-set.seed(20260423)
+analytic <- hf |>
+  left_join(read_hf("demographics.csv", zip = "c") |>
+              select(patient_id, age, sex),
+            by = "patient_id", relationship = "one-to-one",
+            unmatched = "error") |>
+  left_join(read_hf("baseline.csv") |>
+              select(patient_id, ef_pct, discharge_med_count),
+            by = "patient_id", relationship = "one-to-one",
+            unmatched = "error")
+stopifnot(nrow(analytic) == nrow(hf),
+          !anyNA(analytic[c("age", "sex", "ef_pct",
+                            "discharge_med_count", "site")]))
 
-arms <- hf |>
-  group_by(arm) |>
-  summarize(n = n(), n_mis = sum(!ascertained),
-            events = sum(event_30d, na.rm = TRUE),
-            n_obs = sum(ascertained), .groups = "drop")
+# SAP section 8: the design matrix as randomized, and with every
+# patient assigned to each arm in turn, for standardization
+sap_terms <- ~ arm + age + sex + ef_pct + discharge_med_count + site
+set_arm <- function(a) {
+  mutate(analytic, arm = factor(a, levels = levels(arm)))
+}
+X   <- model.matrix(sap_terms, analytic)
+X_u <- model.matrix(sap_terms, set_arm("Usual care"))
+X_h <- model.matrix(sap_terms, set_arm("Home health"))
+y     <- analytic$event_30d
+seen  <- analytic$ascertained
+usual <- analytic$arm == "Usual care"
 
-tip_cell <- function(delta_usual, delta_home, m = 50) {
-  draws <- replicate(m, {
-    p <- rbeta(2, arms$events + 1, arms$n_obs - arms$events + 1)
-    p_mis <- pmin(1, p * c(delta_usual, delta_home))
-    risk <- (arms$events + rbinom(2, arms$n_mis, p_mis)) / arms$n
-    c(est = risk[1] - risk[2], var = sum(risk * (1 - risk) / arms$n))
-  })
-  q_bar <- mean(draws["est", ])
-  b <- var(draws["est", ])
-  t_var <- mean(draws["var", ]) + (1 + 1 / m) * b
-  df <- (m - 1) * (1 + mean(draws["var", ]) / ((1 + 1 / m) * b))^2
-  half <- qt(0.975, df) * sqrt(t_var)
-  100 * c(estimate = q_bar, lower = q_bar - half, upper = q_bar + half)
+deltas <- expand.grid(delta_usual = seq(0.5, 2, by = 0.25),
+                      delta_home  = seq(0.5, 2, by = 0.25))
+
+# Standardized risk difference (points) in every cell, for the
+# patients indexed by i: all of them, or a bootstrap resample.
+# quasibinomial() because the imputed outcomes are fractional.
+tip_grid <- function(i) {
+  x <- X[i, ]
+  obs <- seen[i]
+  y_i <- y[i]
+  fit <- glm.fit(x[obs, ], y_i[obs], family = quasibinomial())
+  risk_mis <- plogis(drop(x[!obs, ] %*% fit$coefficients))
+  vapply(seq_len(nrow(deltas)), \(k) {
+    delta <- ifelse(usual[i][!obs], deltas$delta_usual[k],
+                    deltas$delta_home[k])
+    y_i[!obs] <- pmin(1, delta * risk_mis)
+    b <- glm.fit(x, y_i, family = quasibinomial(),
+                 start = fit$coefficients)$coefficients
+    100 * (mean(plogis(X_u[i, ] %*% b)) -
+             mean(plogis(X_h[i, ] %*% b)))
+  }, numeric(1))
 }
 
-grid <- expand.grid(delta_usual = seq(0.5, 2, by = 0.25),
-                    delta_home  = seq(0.5, 2, by = 0.25))
-grid <- cbind(grid, t(mapply(tip_cell, grid$delta_usual,
-                             grid$delta_home)))
+set.seed(20260423)
+estimate <- tip_grid(seq_len(nrow(analytic)))
+boot <- replicate(2000, tip_grid(sample(nrow(analytic),
+                                        replace = TRUE)))
+
+grid <- cbind(deltas, estimate = estimate,
+              lower = apply(boot, 1, quantile, 0.025),
+              upper = apply(boot, 1, quantile, 0.975))
 grid$conclusion <- with(grid, ifelse(lower > 0, "Benefit",
                                      ifelse(upper < 0, "Harm",
                                             "Inconclusive")))
@@ -1143,11 +1185,12 @@ table(grid$conclusion)
 ```{r}
 #| label: fig-miss-tipping
 #| fig-cap: "Two-dimensional tipping point for HF-HOME. Each cell is
-#|   the pooled risk difference (usual care minus home health, in
-#|   percentage points) when unascertained patients in each arm have
-#|   delta times the risk of their observed peers. Outlined cells are
-#|   those whose 95% interval excludes zero; the cell at (1, 1) is
-#|   MAR."
+#|   the standardized risk difference (usual care minus home health,
+#|   in percentage points) when unascertained patients in each arm
+#|   have delta times the risk the SAP's outcome model predicts for
+#|   them. Outlined cells are those whose 95% interval excludes
+#|   zero; the cell at (1, 1) is the primary analysis, MAR given arm
+#|   and the SAP's covariates."
 #| fig-alt: "Seven-by-seven grid of tiles, delta for usual care on the
 #|   horizontal axis and delta for home health on the vertical axis,
 #|   both from 0.5 to 2. Each tile shows the risk difference; values
@@ -1172,31 +1215,74 @@ ggplot(grid, aes(delta_usual, delta_home, fill = estimate)) +
   theme_minimal()
 ```
 
-Under MAR (the cell at 1, 1) the result is inconclusive, as it is in
-the complete-case analysis. The grid shows which departures would
-change that. `r sum(grid$conclusion == "Benefit")` of the
-`r nrow(grid)` cells conclude benefit. In every one of them
-$\delta$ is larger for usual care than for home health. That is,
-unascertained usual-care patients fared worse than their observed
-peers, relative to unascertained home-health patients. The number
-of cells that conclude harm is `r sum(grid$conclusion == "Harm")`.
-Whether the benefit region is plausible is a clinical question, and
-the report has to answer it in words. Is there any reason to think
-that patients who moved away did worse on usual care than on home
-health?
+The cell at (1, 1) is the primary analysis, and it is
+inconclusive. The grid shows which departures would change that.
+`r sum(grid$conclusion == "Benefit")` of the `r nrow(grid)` cells
+conclude benefit. In every one of them $\delta$ is larger for usual
+care than for home health. That is, unascertained usual-care
+patients fared worse than the model predicts from their
+covariates, relative to unascertained home-health patients. The
+number of cells that conclude harm is
+`r sum(grid$conclusion == "Harm")`. Whether the benefit region is
+plausible is a clinical question, and the report has to answer it
+in words. Is there any reason to think that patients who moved
+away did worse on usual care than on home health?
+
+The (1, 1) cell assumes that missingness is independent of the
+outcome given arm and the SAP's covariates. Area, which drives the
+missingness, is not among them. The assumption holds if area does
+not predict the outcome once those covariates are known, and the
+ascertained patients can be checked for that:
+
+```{r}
+#| label: miss-hfhome-area
+fit_sap  <- glm(event_30d ~ arm + age + sex + ef_pct +
+                  discharge_med_count + site,
+                family = binomial, data = analytic[seen, ])
+fit_area <- update(fit_sap, . ~ . + area)
+p_area <- anova(fit_sap, fit_area, test = "Chisq")$`Pr(>Chi)`[2]
+
+area_risk <- analytic[seen, ] |>
+  group_by(area) |>
+  summarize(ascertained = n(), risk = round(100 * mean(event_30d), 1))
+area_risk
+round(p_area, 2)
+```
+
+```{r}
+#| label: miss-hfhome-area-assert
+#| include: false
+n_out_seen <- area_risk$ascertained[area_risk$area == "Out of state"]
+stopifnot(p_area > 0.05, n_out_seen < 200)
+```
+
+Adding area to the section 8 model gives a likelihood-ratio
+p-value of `r sprintf("%.2f", p_area)`, so the ascertained
+patients give no evidence that area predicts the outcome given
+the covariates. They also cannot rule it out: only
+`r n_out_seen` out-of-state patients were ascertained, and their
+observed risk is
+`r area_risk$risk[area_risk$area == "Out of state"]`% against
+`r area_risk$risk[area_risk$area == "San Diego area"]`% in the
+San Diego area. A check this small does not license the
+assumption; it is the reason the grid exists.
 
 ::: {.callout-tip title='Verification'}
-The MAR cell should reproduce the complete-case risk difference,
-because with $\delta = 1$ in both arms the imputation adds noise but
-no shift. Every benefit cell should also lie where usual care's
-$\delta$ exceeds home health's, as the text says:
+The MAR cell should reproduce the SAP's primary estimate, computed
+here separately with `glm()` and `predict()`, because with
+$\delta = 1$ in both arms the refitted model is the original fit.
+Every benefit cell should also lie where usual care's $\delta$
+exceeds home health's, as the text says:
 
 ```{r}
 #| label: miss-tipping-verify
-cc_rd <- 100 * with(arms, events[1] / n_obs[1] - events[2] / n_obs[2])
-mar_rd <- grid$estimate[grid$delta_usual == 1 & grid$delta_home == 1]
-round(c(complete_case = cc_rd, mar_cell = mar_rd), 2)
-stopifnot(abs(cc_rd - mar_rd) < 0.5,
+primary <- 100 * (
+  mean(predict(fit_sap, set_arm("Usual care"), type = "response")) -
+    mean(predict(fit_sap, set_arm("Home health"), type = "response")))
+mar <- grid[grid$delta_usual == 1 & grid$delta_home == 1, ]
+round(c(primary = primary, mar_cell = mar$estimate), 4)
+stopifnot(abs(primary - mar$estimate) < 1e-6,
+          mar$conclusion == "Inconclusive",
           with(grid[grid$conclusion == "Benefit", ],
                all(delta_usual > delta_home)))
 ```

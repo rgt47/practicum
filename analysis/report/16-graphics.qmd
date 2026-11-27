@@ -820,26 +820,61 @@ contrast_ratio <- function(color, background) {
 round(map_dbl(arm_colors, contrast_ratio, background = "white"), 2)
 ```
 
-Both arm colors clear 3:1 against the white panel background
-`theme_hfhome()` draws, so the point and line marks meet the
-graphical-object minimum. Axis text, drawn in near-black by
-`theme_minimal()`, clears the stricter 4.5:1 text minimum by a wide
-margin. A pale color that passes a by-eye check often fails this
-ratio against a white background. For this reason the house
-palette is checked by computation rather than by looking at it on
-one screen.
+```{r}
+#| label: graphics-contrast-verdict
+#| include: false
+arm_contrast <- map_dbl(arm_colors, contrast_ratio,
+                        background = "white")
+axis_text_color <- calc_element("axis.text.x.bottom",
+                                theme_hfhome())$colour
+axis_contrast <- contrast_ratio(axis_text_color, "white")
+stopifnot(arm_contrast[["Home health"]] >= 3,
+          arm_contrast[["Usual care"]] < 3,
+          axis_contrast >= 4.5)
+```
+
+The two arm colors do not fare alike against the white panel
+background `theme_hfhome()` draws. The Okabe-Ito blue for home
+health clears 3:1 (about
+`r sprintf('%.1f', arm_contrast[['Home health']])`:1). The orange
+for usual care does not (about
+`r sprintf('%.1f', arm_contrast[['Usual care']])`:1), so its points
+and lines fall short of the graphical-object minimum. This is one
+reason color must not be the only cue: in the trajectory figure the
+dodge position already separates the arms, so a reader who cannot
+make out the orange marks can still tell which arm a point belongs
+to. Where the orange marks themselves must meet the minimum, give
+them a darker outline or a distinct shape per arm. Axis text, drawn
+in dark gray by `theme_minimal()`, clears the
+stricter 4.5:1 text minimum (about
+`r sprintf('%.1f', axis_contrast)`:1). A palette chosen for
+color-vision deficiency, as Okabe-Ito is, is not thereby chosen
+for contrast, and a color that looks clear on one screen can fail
+the ratio. For this reason the house palette is checked by
+computation rather than by looking at it on one screen.
 
 ::: {.callout-note collapse='true' title='Check'}
 **Question.** A colleague proposes `"grey80"` for a reference line
 that must stay visible against the white panel background. Is that
 safe for a figure meant to meet WCAG AA?
 
+```{r}
+#| label: graphics-contrast-check-verdict
+#| include: false
+grey80_contrast <- contrast_ratio("grey80", "white")
+grey40_contrast <- contrast_ratio("grey40", "white")
+stopifnot(grey80_contrast < 2, grey40_contrast >= 3)
+```
+
 **Answer.** Compute it. `contrast_ratio("grey80", "white")` is about
-1.3, far below the 3:1 minimum for a graphical object. The line
-would be close to invisible for a low-vision reader, even though it
-looks faint but present on a well-calibrated screen. A mid-gray
-closer to `"grey40"` or a line pattern (dashed, not merely lighter)
-clears the minimum. It also survives printing in black and white.
+`r sprintf('%.1f', grey80_contrast)`, far below the 3:1 minimum for
+a graphical object. The line would be close to invisible for a
+low-vision reader, even though it looks faint but present on a
+well-calibrated screen. A darker gray such as `"grey40"` (about
+`r sprintf('%.1f', grey40_contrast)`:1) clears the minimum. A line
+pattern (dashed, not merely lighter) adds a cue that does not
+depend on contrast, and it also survives printing in black and
+white.
 :::
 
 ### Exercises
@@ -856,10 +891,19 @@ clears the minimum. It also survives printing in black and white.
 contrast_ratio("grey65", "white")
 ```
 
-The ratio is a little above 3:1, so the bars themselves are legible
-against the white background. However, passing the contrast check
-says nothing about the chapter's earlier objection to panel A. A
-legible bar can still misrepresent the data it summarizes.
+```{r}
+#| label: soln-16-7-verdict
+#| include: false
+grey65_contrast <- contrast_ratio("grey65", "white")
+stopifnot(grey65_contrast < 3)
+```
+
+The ratio is about `r sprintf('%.1f', grey65_contrast)`, below 3:1,
+so the gray bars fail the graphical-object minimum as well as
+misrepresenting the data they summarize. Passing the check would
+not have rescued them: the contrast check and the chapter's
+earlier objection to panel A answer different questions, and a
+bar that met the minimum could still misrepresent the data.
 :::
 
 ## Worked example: the trajectory figure, end to end {#sec-graphics-worked}
@@ -970,7 +1014,7 @@ Every figure in a report should pass the six checks in
 | Channel | What is the reader's eye measuring? | Position on a log scale; no bars, areas, or truncated baselines |
 | Distribution | Is the variation visible, not only a summary? | Every patient's line behind the summaries |
 | Uncertainty | Does every estimate carry its interval, with the summary named? | Geometric means with 95% intervals; the caption says so; numbers measured per visit |
-| Theme | Does it match the other figures, with a palette safe for color-vision deficiency? | `theme_hfhome()` added explicitly; Okabe-Ito colors named by arm |
+| Theme | Does it match the other figures, with a palette safe for color-vision deficiency and checked for contrast? | `theme_hfhome()` added explicitly; Okabe-Ito colors named by arm; the orange falls below 3:1 against white, so dodge position also separates the arms |
 | Export | Is it saved by code, at the printed size, in the destination's format? | `ggsave()` at 170 mm, PDF with `cairo_pdf` and PNG at 300 dpi |
 
 : The figure checklist. A figure that fails one row is not ready

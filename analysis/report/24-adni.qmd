@@ -309,9 +309,11 @@ library(dplyr)
 #' @param dropout_rate Yearly dropout hazard; 0 means no dropout.
 #' @param dropout_adas Log-hazard increase in dropout per ADAS13
 #'   point above 15; 0 makes dropout uninformative.
+#' @param keep_truth If TRUE, keep the latent conversion time
+#'   `t_convert` (years), the truth no real dataset carries.
 #' @return A tibble with one row per visit.
 simulate_adnimerge <- function(n = 1500, seed = 41, dropout_rate = 0.12,
-                               dropout_adas = 0) {
+                               dropout_adas = 0, keep_truth = FALSE) {
   set.seed(seed)
   dx_bl <- sample(c('CN', 'SMC', 'EMCI', 'LMCI', 'AD'), n,
                   replace = TRUE, prob = c(0.25, 0.10, 0.25, 0.30, 0.10))
@@ -360,7 +362,8 @@ simulate_adnimerge <- function(n = 1500, seed = 41, dropout_rate = 0.12,
                             rnorm(n(), 0, 2.5)), 1)
     ) |>
     select(RID, VISCODE, EXAMDATE, DX_bl, DX, AGE, PTGENDER, PTEDUCAT,
-           APOE4, ADAS13, RAVLT.immediate, MMSE, LDELTOTAL)
+           APOE4, ADAS13, RAVLT.immediate, MMSE, LDELTOTAL,
+           if (keep_truth) 't_convert')
 }
 
 adnimerge <- simulate_adnimerge()
@@ -438,8 +441,8 @@ predictors <- c('AGE', 'PTGENDER', 'PTEDUCAT', 'APOE4', 'ADAS13',
 #'
 #' @param raw Visit-level data with the ADNIMERGE schema.
 #' @param horizon_days Length of the outcome window.
-#' @param tolerance_days How early a month-36 visit may fall and
-#'   still close the window.
+#' @param tolerance_days How far a month-36 visit may fall from
+#'   schedule, early or late, and still close the window.
 #' @return One row per baseline EMCI or LMCI participant, with
 #'   `converted_by_3y`, `last_dx_days`, and `outcome_observed`.
 build_cohort <- function(raw, horizon_days = 3 * 365.25,
@@ -458,8 +461,11 @@ build_cohort <- function(raw, horizon_days = 3 * 365.25,
   followup <- visits |>
     group_by(RID) |>
     summarize(
+      # a late month-36 visit still counts: the window closes on
+      # the visit, not on day 1,095.75
       converted_by_3y = any(DX == 'Dementia' &
-                              days_since_bl <= horizon_days,
+                              days_since_bl <= horizon_days +
+                                tolerance_days,
                             na.rm = TRUE),
       last_dx_days    = max(days_since_bl[!is.na(DX)]),
       .groups = 'drop'
@@ -660,16 +666,18 @@ option as primary and the other as a sensitivity analysis.
 ### Exercises
 
 1. Compare four estimates of the three-year conversion risk on
-   synthetic data where the truth is known: the proportion with no
-   dropout at all (`dropout_rate = 0`, the target); dropouts
-   counted as non-converters; dropouts excluded; and the
-   Kaplan-Meier estimate with dropouts censored. Average over 20
+   synthetic data where the truth is known: the proportion whose
+   latent conversion time in the generator, `t_convert`, is at most
+   three years (the target); dropouts counted as non-converters;
+   dropouts excluded; and the Kaplan-Meier estimate with dropouts
+   censored. Average over 20
    simulated cohorts so that the pattern is not one draw's noise.
 
 ::: {.callout-note collapse='true' title='Solution'}
 ```{r}
 #| label: soln-24-1
-km_risk <- function(raw, horizon_days = 3 * 365.25) {
+km_risk <- function(raw, horizon_days = 3 * 365.25,
+                    tolerance_days = 90) {
   event_times <- raw |>
     filter(DX_bl %in% c('EMCI', 'LMCI')) |>
     arrange(RID, EXAMDATE) |>
@@ -683,16 +691,19 @@ km_risk <- function(raw, horizon_days = 3 * 365.25) {
     )
   km <- survival::survfit(survival::Surv(time, event) ~ 1,
                           data = event_times)
-  1 - summary(km, times = horizon_days)$surv
+  # read the curve after the latest month-36 visit, as build_cohort()
+  # closes its window
+  1 - summary(km, times = horizon_days + tolerance_days)$surv
 }
 
 risk_estimates <- function(seed) {
-  observed <- simulate_adnimerge(seed = seed)
-  target <- build_cohort(simulate_adnimerge(seed = seed,
-                                            dropout_rate = 0))
+  observed <- simulate_adnimerge(seed = seed, keep_truth = TRUE)
+  t_convert_mci <- observed |>
+    filter(VISCODE == 'bl', DX_bl %in% c('EMCI', 'LMCI')) |>
+    pull(t_convert)
   sim_cohort <- build_cohort(observed)
   100 * c(
-    target   = mean(target$converted_by_3y),
+    target   = mean(t_convert_mci <= 3),
     naive    = mean(sim_cohort$converted_by_3y),
     excluded = mean(sim_cohort$converted_by_3y[
       sim_cohort$outcome_observed]),
@@ -704,13 +715,27 @@ risk <- rowMeans(sapply(1:20, risk_estimates))
 round(risk, 1)
 ```
 
-With no dropout every outcome is observed, so the first number is
-the target, `r round(risk[['target']], 1)`%. Counting dropouts as
-non-converters gives `r round(risk[['naive']], 1)`%, far below it.
-Excluding them gives `r round(risk[['excluded']], 1)`%, above it.
+```{r}
+#| label: soln-24-1-verify
+#| include: false
+# the verdicts below and in the cohort section: naive below the
+# target, exclusion above it by less than naive falls below it, and
+# Kaplan-Meier's gap under half the smaller of the other two
+err <- abs(risk[c('naive', 'excluded', 'censored')] - risk[['target']])
+stopifnot(risk[['naive']] < risk[['target']],
+          risk[['excluded']] > risk[['target']],
+          err[['excluded']] < err[['naive']],
+          err[['censored']] < 0.5 * min(err[c('naive', 'excluded')]))
+risk_pct <- format(round(risk, 1), nsmall = 1)
+```
+
+The first number is the target, the true three-year risk written
+into the generator, `r risk_pct[['target']]`%. Counting dropouts as
+non-converters gives `r risk_pct[['naive']]`%, far below it.
+Excluding them gives `r risk_pct[['excluded']]`%, above it.
 Early converters who left are kept and early non-converters who
 left are not, so converters are over-represented. The
-Kaplan-Meier estimate, `r round(risk[['censored']], 1)`%, is
+Kaplan-Meier estimate, `r risk_pct[['censored']]`%, is
 closest. Censoring uses each participant's observed time without
 guessing the outcome after it. Its remaining gap is small next to
 the other two errors. Censoring relies on dropout being unrelated
@@ -1108,9 +1133,10 @@ extreme, and a slope above 1 means they are too cautious.
 #|   predicted risk, with 95% confidence intervals. Synthetic data."
 #| fig-alt: "Calibration plot with predicted risk on the horizontal
 #|   axis and observed proportion converted on the vertical axis,
-#|   both from 0 to 1. Five points with vertical interval bars lie
-#|   near the dashed diagonal line of perfect calibration, rising
-#|   from low predicted risk to high."
+#|   both from 0 to 1. Five points with vertical interval bars
+#|   scatter around the dashed diagonal line of perfect
+#|   calibration; the observed proportion rises overall with
+#|   predicted risk, and the second point sits below the line."
 #| fig-scap: "Calibration of held-out predictions"
 #| fig-width: 4.5
 #| fig-height: 4
@@ -1240,11 +1266,37 @@ checklist to submit.
 | Deposit | Contents | Access |
 |---|---|---|
 | Zenodo (public) | Code, scripts, paper, README, Dockerfile, `renv.lock`, the synthetic generator with its assertions | Open; this DOI is what the paper cites |
-| Container registry | The built Docker image | Open; `docker pull` from the registry |
+| Container registry | An image built without `ADNIMERGE` (collaborators install it at run time from their own tarball, or it lives in a separate `renv` profile) | Open only if the check below passes; private if the image must contain the package |
 | ADNI | The data | Under the DUA only |
 
 : The two-part deposit for a DUA-restricted analysis.
 {#tbl-adni-deposit}
+
+The `ADNIMERGE` package *is* the data: its `adnimerge` object is
+what `scripts/01-build-cohort.R` loads. An image may therefore
+carry DUA-restricted data without anyone intending it to. Whether
+yours does depends on your Dockerfile, which this chapter does not
+show, so treat the following as a likely risk to check, not a
+tested result. If the image build restores `renv.lock` while the
+tarball is reachable (in the build context, or in the
+`RENV_PATHS_LOCAL` cache), the package and its data are installed
+in the image, and publishing the image publishes the data. If the
+tarball is absent, the build that restores the full lock file
+fails for every reviewer instead. Keep `data/raw/` and the tarball
+out of the build context with a `.dockerignore` entry, build the
+public image from a lock file or `renv` profile without
+`ADNIMERGE`, and inspect the image before you push it
+(display-only):
+
+```bash
+docker run --rm adni-mci:public Rscript -e \
+  "quit(status = as.integer(requireNamespace('ADNIMERGE')))"
+```
+
+The command exits with status 1 when the package is present; make
+your publish step stop on that. If the image must contain
+`ADNIMERGE`, push it only to a private registry that your DUA
+permits, never to a public one.
 
 Collaborators with DUA access run the full analysis. Reviewers
 without it run every script against the synthetic generator. Make
@@ -1298,11 +1350,12 @@ other.
 ## Cumulative practice
 
 5. *Cumulative (uses @sec-testing).* Write a `tinytest` file for
-   `build_cohort()` with a fixture of four synthetic participants:
+   `build_cohort()` with a fixture of five synthetic participants:
    one who converted at month 24 and then left, one followed
    through month 36 without converting, one who left after month
-   12 without converting, and one who converted at month 48.
-   Assert `outcome_observed` and `converted_by_3y` for each.
+   12 without converting, one who converted at month 48, and one
+   first diagnosed with dementia at a month-36 visit held 20 days
+   late. Assert `outcome_observed` and `converted_by_3y` for each.
 
 ::: {.callout-note collapse='true' title='Solution'}
 ```{r}
@@ -1322,14 +1375,21 @@ fixture <- bind_rows(
   fixture_visits(2, c(0, 12, 24, 36), rep('MCI', 4)),
   fixture_visits(3, c(0, 6, 12), rep('MCI', 3)),
   fixture_visits(4, c(0, 12, 24, 36, 48),
-                 c('MCI', 'MCI', 'MCI', 'MCI', 'Dementia'))
+                 c('MCI', 'MCI', 'MCI', 'MCI', 'Dementia')),
+  fixture_visits(5, c(0, 12, 24, 36),
+                 c('MCI', 'MCI', 'MCI', 'Dementia')) |>
+    mutate(EXAMDATE = EXAMDATE + ifelse(VISCODE == 'm36', 20, 0))
 )
 out <- arrange(build_cohort(fixture), RID)
 
+late_m36_day <- as.numeric(diff(range(fixture$EXAMDATE[fixture$RID == 5])))
+
 library(tinytest)
-expect_equal(out$converted_by_3y, c(TRUE, FALSE, FALSE, FALSE),
-             info = 'only participant 1 converted within the window')
-expect_equal(out$outcome_observed, c(TRUE, TRUE, FALSE, TRUE),
+expect_true(late_m36_day > 3 * 365.25,
+            info = 'the late month-36 visit falls after three years')
+expect_equal(out$converted_by_3y, c(TRUE, FALSE, FALSE, FALSE, TRUE),
+             info = 'participants 1 and 5 converted within the window')
+expect_equal(out$outcome_observed, c(TRUE, TRUE, FALSE, TRUE, TRUE),
              info = 'the early leaver without conversion is unobserved')
 ```
 
@@ -1337,7 +1397,11 @@ Participant 1 shows that an early converter who left stays in as a
 converter. Participant 3 shows that an early leaver without
 conversion is excluded. Participant 4 shows that a conversion
 after the window is a non-conversion within it, because the
-participant was followed through month 36. Each fixture row is a
+participant was followed through month 36. Participant 5 shows
+that a dementia diagnosis first recorded at a late month-36 visit,
+here on day `r late_m36_day`, still counts: the window closes on
+the visit, not on a fixed count of three years of days. Each
+fixture row is a
 decision from the SAP, so the test file also serves as its
 executable specification.
 :::

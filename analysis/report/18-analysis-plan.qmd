@@ -58,7 +58,12 @@ code uses base R's `stats` package and:
 ```r
 library(dplyr)
 library(ggplot2)
+library(pwr)
 ```
+
+Optional: the in-house `zzpower` package (@sec-lab-software),
+installed from GitHub. Its two chunks run only where it is
+installed; the chapter is complete without it.
 
 **You'll be able to.**
 
@@ -69,8 +74,8 @@ library(ggplot2)
   produce the same result.
 - Compute and report a sample size with base R, apply the attrition
   assumption, and show power across a range of sample sizes.
-- Tag the SAP before data access, and label every result in the
-  paper as pre-specified or exploratory.
+- Tag the SAP before any analysis of outcomes by arm, and label
+  every result in the paper as pre-specified or exploratory.
 - Write each of the six elements of an NIH data management and
   sharing plan (DMSP) so that a reader could check, at
   publication, whether it was carried out.
@@ -513,22 +518,52 @@ power.t.test(n = 50, delta = 0.5, sd = 1)$power
 
 For designs beyond these, community packages such as `pwr` and, for
 group-sequential and adaptive trials, `rpact` are the usual next
-step. The in-house `zzpower` package is one further option. It is
-installed from GitHub rather than CRAN and has not been through an
-external review. Where base R covers the same design, cross-check
-its answer against `stats`. For the calculation below the two agree
-once rounded up to whole patients.
+step. Where base R covers the same design, cross-check a package's
+answer against `stats`. `pwr` states the effect as Cohen's $d$
+directly:
+
+```{r}
+#| label: sap-power-pwr
+pwr_n <- pwr::pwr.t.test(d = 0.5, power = 0.80,
+                         sig.level = 0.05)$n
+base_n <- power.t.test(delta = 0.5, sd = 1, power = 0.80,
+                       sig.level = 0.05)$n
+c(pwr = ceiling(pwr_n), stats = ceiling(base_n))
+stopifnot(ceiling(pwr_n) == ceiling(base_n))
+```
+
+The two agree once rounded up to whole patients.
+
+```{r}
+#| label: sap-zzpower-available
+#| include: false
+has_zzpower <- requireNamespace("zzpower", quietly = TRUE)
+zz_note <- if (has_zzpower) {
+  "in this build it ran, and its answer agrees with the two above"
+} else {
+  "it was not installed for this build, so the code is shown only"
+}
+```
+
+The in-house `zzpower` package is one further option, and an
+optional one. It is installed from GitHub rather than CRAN and has
+not been through an external review (@sec-lab-software). The chunk
+below runs only where `zzpower` is installed
+(`#| eval: !expr requireNamespace('zzpower', quietly = TRUE)`);
+`r zz_note`.
 
 ```{r}
 #| label: sap-power-calc
 #| message: false
-library(zzpower)
-
-zzpower::power_calc("ttest_2groups",
-           target_power  = 0.80,
-           effect_size   = 0.5,
-           effect_method = "cohens_d",
-           alpha         = 0.05)
+#| eval: !expr requireNamespace('zzpower', quietly = TRUE)
+# Optional: requires the in-house zzpower package.
+zz_n <- zzpower::power_calc("ttest_2groups",
+                            target_power  = 0.80,
+                            effect_size   = 0.5,
+                            effect_method = "cohens_d",
+                            alpha         = 0.05)$sample_sizes$n
+stopifnot(ceiling(zz_n) == ceiling(base_n))
+ceiling(zz_n)
 ```
 
 In the SAP, report the sample size with the underlying assumptions,
@@ -582,17 +617,33 @@ per_arm <- vapply(
 ceiling(per_arm)          # analytic n per arm
 ```
 
-With `sd = 1`, `delta` is the standardized effect. The same
-calculation in `zzpower` reads its result from `sample_sizes` rather
-than `sample_size`. The element is a list, because a two-arm
-calculation returns per-arm and total figures separately, along with
-an intention-to-treat (ITT) inflated version. Its `$n` is the
-analytic requirement per arm, and it agrees with base R once
-rounded up:
+With `sd = 1`, `delta` is the standardized effect. The community
+`pwr` package gives the same requirements once rounded up:
+
+```{r}
+#| label: soln-18-1-pwr
+per_arm_pwr <- vapply(
+  c(small = 0.2, medium = 0.5, large = 0.8),
+  \(d) pwr::pwr.t.test(d = d, power = 0.80, sig.level = 0.05)$n,
+  numeric(1))
+
+stopifnot(identical(ceiling(per_arm), ceiling(per_arm_pwr)))
+ceiling(per_arm_pwr)
+```
+
+Optional, and run only where the in-house `zzpower` is installed
+(@sec-lab-software): the same calculation in `zzpower` reads its
+result from `sample_sizes` rather than `sample_size`. The element
+is a list, because a two-arm calculation returns per-arm and total
+figures separately, along with an intention-to-treat (ITT) inflated
+version. Its `$n` is the analytic requirement per arm, and the
+chunk asserts that it agrees with base R once rounded up:
 
 ```{r}
 #| label: soln-18-1-zzpower
 #| message: false
+#| eval: !expr requireNamespace('zzpower', quietly = TRUE)
+# Optional: requires the in-house zzpower package.
 library(zzpower)
 
 per_arm_zz <- vapply(
@@ -765,26 +816,29 @@ quietly rewrite. @fig-sap-timeline is the sequence that has to hold.
 ```{mermaid}
 %%| echo: false
 %%| label: fig-sap-timeline
-%%| fig-alt: "Left-to-right timeline. Drafting the SAP with no data
-%%|   access leads to an immutable pushed git tag sap-v1.0, then to
-%%|   data lock and unblinding, then to analysis, then to a report
-%%|   that labels results pre-specified or exploratory. A dashed
-%%|   branch from the data lock shows an amendment made after data
-%%|   access, tagged sap-v1.1 and marked exploratory unless
-%%|   justified and dated, rejoining the analysis."
-%%| fig-cap: "The SAP against the data timeline. Everything to the
-%%|   left of the lock is pre-specified and carries the study's
-%%|   inferential authority. Anything written after it is
-%%|   exploratory, and an amendment made after data access must be
-%%|   tagged as its own version so that the order of events stays
-%%|   auditable."
+%%| fig-alt: "Left-to-right timeline. Drafting the SAP while the
+%%|   team sees only pooled data leads to database lock, which is
+%%|   also the moment of the immutable pushed git tag
+%%|   sap-v1.0-locked, then to the first analysis of outcomes by
+%%|   arm, then to a report that labels results pre-specified or
+%%|   exploratory. A dashed branch from the first by-arm analysis
+%%|   shows an amendment made after outcomes by arm were seen,
+%%|   tagged sap-v1.1 and marked exploratory unless justified and
+%%|   dated, rejoining the analysis."
+%%| fig-cap: "The SAP against the data timeline. One tag dates one
+%%|   event: the lock, at database lock and before anyone sees
+%%|   outcomes by arm. Everything to the left of it is
+%%|   pre-specified and carries the study's inferential authority.
+%%|   Anything written after it is exploratory, and an amendment
+%%|   made after outcomes by arm were seen must be tagged as its
+%%|   own version so that the order of events stays auditable."
 flowchart LR
-  D["Draft SAP<br/><i>no data access</i>"]
-  D --> T1["<b>git tag sap-v1.0</b><br/><i>pushed, immutable</i>"]
-  T1 --> L["Data lock<br/>and unblinding"]
+  D["Draft SAP<br/><i>pooled data only</i>"]
+  D --> T1["<b>git tag sap-v1.0-locked</b><br/><i>at database lock;<br/>pushed, immutable</i>"]
+  T1 --> L["First analysis of<br/>outcomes by arm"]
   L --> A["Analysis<br/><i>executes the plan</i>"]
   A --> R["Report<br/><i>labels pre-specified<br/>vs exploratory</i>"]
-  L -.->|"amendment after<br/>data access"| T2["<b>git tag sap-v1.1</b><br/><i>exploratory unless<br/>justified and dated</i>"]
+  L -.->|"amendment after<br/>by-arm results"| T2["<b>git tag sap-v1.1</b><br/><i>exploratory unless<br/>justified and dated</i>"]
   T2 -.-> A
 ```
 
@@ -801,22 +855,36 @@ project/
 └── ...
 ```
 
-Tag the moment of data lock, and push the tag:
+One tag marks one event. In HF-HOME that event is the lock:
+database lock (the point after which the trial's data may no
+longer be edited), which is also the moment before anyone on the
+study team sees outcomes by arm. Tag it, and push the tag:
 
 ```bash
-git tag -a sap-v1.0-locked -m "SAP locked at data access 2026-04-23"
+git tag -a sap-v1.0-locked \
+  -m "SAP v1.0 locked at database lock, before any by-arm analysis"
 git push origin sap-v1.0-locked
 ```
+
+The tag's own date records the day (2026-04-23 for HF-HOME).
+HF-HOME is open-label, so there is no blind to break and no
+'unblinding' to date. Patients and clinicians know the
+assignment from the first visit. What the plan must precede is
+the first comparison of outcomes by arm. Until the lock, the study
+team sees only pooled reports of data completeness and event
+rates; outcomes by arm, if anyone needs them earlier for safety,
+go only to an independent data monitoring committee.
 
 Later amendments are separate commits and tags:
 
 ```bash
-git tag -a sap-v1.1-amendment-1 -m "Amendment 1: revised missing-data strategy following blinded data review"
+git tag -a sap-v1.1-amendment-1 \
+  -m "Amendment 1: missing-data strategy, after pooled data review"
 ```
 
-Amendments must be made before unblinded data analysis to retain
-confirmatory status. Amendments made after unblinding (after seeing
-outcomes) are exploratory by definition. For trials, deposit the
+Amendments must be made before the first analysis of outcomes by
+arm to retain confirmatory status. Amendments made after it are
+exploratory by definition. For trials, deposit the
 locked SAP at the trial registry (ClinicalTrials.gov, ANZCTR,
 ISRCTN) at the time of registration. The deposited copy is the
 authoritative pre-specification.
@@ -825,7 +893,7 @@ authoritative pre-specification.
 
 4. In a scratch repository, commit a one-page SAP and tag it
    `sap-v1.0-locked`. Write an amendment that revises the
-   missing-data strategy after a blinded data review, commit it, and
+   missing-data strategy after a review of pooled data, commit it, and
    tag it `sap-v1.1-amendment-1`. Show that the order of events is
    auditable.
 
@@ -848,7 +916,7 @@ registry, is what supplies credible dates (see the Check below).
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
-**Question.** You tag the SAP `sap-v1.0` before data lock. A
+**Question.** You tag the SAP `sap-v1.0-locked` at database lock. A
 skeptical reviewer points out that `git tag` can be created at any
 time with any name, and that you could have written the tag last
 week after seeing the results. What actually stops you?
@@ -1028,9 +1096,11 @@ documents at scale.
 
 The design numbers in the plan below are computed, not typed, from
 four assumptions: a 25% event rate under usual care, a 5-point
-absolute reduction worth detecting, 80% power at two-sided
-$\alpha = 0.05$, and up to 10% of patients without an ascertainable
-outcome.
+absolute reduction the trial is designed to detect, 80% power at
+two-sided $\alpha = 0.05$, and up to 10% of patients without an
+ascertainable outcome. The 5-point reduction is a design
+assumption, not a minimum clinically important difference (MCID);
+the plan names no MCID.
 
 ```{r}
 #| label: sap-hfhome-n
@@ -1096,7 +1166,9 @@ ggplot(power_curve, aes(n, power)) +
 > 30-Day Readmission or Death in Heart Failure
 > (HF-HOME-RCT)
 >
-> **Version:** 1.0, locked 2026-04-23.
+> **Version:** 1.0, locked 2026-04-23, at database lock and
+> before any analysis of outcomes by arm (tag
+> `sap-v1.0-locked`).
 >
 > ## 1. Background
 >
@@ -1139,7 +1211,9 @@ ggplot(power_curve, aes(n, power)) +
 >
 > Parallel-group, individually randomized, open-
 > label RCT. 1:1 allocation. Stratified by site and
-> baseline ejection fraction.
+> ejection-fraction (EF) stratum: Reduced EF (EF
+> below 40%) or Preserved EF. Randomization on the
+> index discharge date.
 >
 > ## 4. Eligibility
 >
@@ -1157,6 +1231,18 @@ ggplot(power_curve, aes(n, power)) +
 > institutional EHR linked to the state HIE and to
 > state death records.
 >
+> ## 7. Subgroup analysis
+>
+> One subgroup analysis is pre-specified: randomized
+> arm by EF stratum (section 3). It is estimated
+> with an arm-by-stratum interaction on the
+> risk-difference scale (the difference between
+> the two stratum-specific risk differences, with
+> a Wald test) and is reported as supportive, not
+> confirmatory. The trial is not powered for it, and
+> no alpha is spent on it. Any other subgroup is
+> exploratory.
+>
 > ## 8. Primary analysis
 >
 > Logistic regression of the primary outcome on
@@ -1171,7 +1257,8 @@ ggplot(power_curve, aes(n, power)) +
 > predict each randomized patient's risk under each
 > arm, average over all randomized patients, and
 > take the difference. 95% CI by nonparametric
-> bootstrap (2,000 resamples, percentile). Two-sided
+> bootstrap (2,000 resamples of all randomized
+> patients, percentile, seed 20260423). Two-sided
 > $\alpha = 0.05$. The conditional odds ratio is
 > reported as a supportive summary, labeled as
 > conditional.
@@ -1199,25 +1286,32 @@ ggplot(power_curve, aes(n, power)) +
 > arm and the adjustment covariates.
 >
 > Sensitivity: a two-dimensional tipping-point
-> analysis. Unascertained patients in each arm are
-> assigned a risk equal to that arm's observed risk
-> multiplied by its own factor, $\delta_U$ for
-> usual care and $\delta_H$ for home health, each
-> varied independently over 0.5 to 2.0 in steps of
-> 0.25 (49 combinations; $\delta_U = \delta_H = 1$
-> is missing at random, MAR). Both arms are varied
-> because the rule must locate a change of
-> conclusion in either direction, whatever the
-> primary result. In each combination the outcomes
-> of unascertained patients are multiply imputed
-> ($M = 50$; the arm's risk drawn from its beta
-> posterior under a uniform prior given the
-> ascertained patients, then multiplied by the
-> arm's $\delta$ and capped at 1), the unadjusted
-> risk difference is computed over all randomized
-> patients, and the results are
-> pooled by Rubin's rules. Missing patients stay in
-> the denominator. Each combination is classified as
+> analysis, anchored to the primary estimator. The
+> section 8 model, fitted to the ascertained
+> patients, predicts each unascertained patient's
+> risk from their randomized arm and covariates.
+> That risk is multiplied by the arm's own factor,
+> $\delta_U$ for usual care and $\delta_H$ for home
+> health, capped at 1, and used as the patient's
+> expected outcome. Each factor is varied
+> independently over 0.5 to 2.0 in steps of 0.25
+> (49 combinations). Both arms are varied because
+> the rule must locate a change of conclusion in
+> either direction, whatever the primary result. In
+> each combination the section 8 model is refitted
+> to all randomized patients (quasi-binomial, since
+> the imputed outcomes are fractional) and
+> standardized exactly as in section 8, and the 95%
+> CI is the percentile interval over the same 2,000
+> bootstrap resamples, each repeating the whole
+> procedure. No multiple imputation is used. The
+> grid sits inside the primary analysis's bootstrap
+> so that its $\delta_U = \delta_H = 1$ cell is the
+> primary analysis: there the refitted model equals
+> the original fit, so the cell reproduces the
+> primary estimate and interval (missing at random
+> given arm and the adjustment covariates, MAR). Missing patients stay in the
+> denominator. Each combination is classified as
 > benefit (95% CI above zero), harm (below zero), or
 > inconclusive. We will report the full grid as a
 > figure and name every combination whose
@@ -1225,7 +1319,7 @@ ggplot(power_curve, aes(n, power)) +
 > analysis, in either direction, together with the
 > smallest departure from MAR that produces it; the
 > report states in words whether such departures are
-> clinically plausible. Seed for the imputation:
+> clinically plausible. Seed for the bootstrap:
 > 20260423. Covariates:
 > $<5\%$ missing expected; imputed by the pooled
 > mean (continuous) or mode (categorical), which is
@@ -1267,12 +1361,51 @@ stopifnot(all(table(hf_rand$arm) == n_rand))
 ```
 :::
 
+### The HF-HOME facts
+
+Later chapters return to this plan for its design, its estimand,
+and the date it was locked. @tbl-hfhome-facts collects those facts
+in one place, so that a chapter can cite the table rather than
+restate them.
+
+```{r}
+#| label: sap-hfhome-facts-data
+#| include: false
+ef_check <- hf_rand |>
+  left_join(read_hf("baseline.csv") |> select(patient_id, ef_pct),
+            by = "patient_id", relationship = "one-to-one",
+            unmatched = "error")
+enroll <- format(range(as.Date(hf_rand$rand_date)))
+stopifnot(all((ef_check$ef_stratum == "Reduced EF") ==
+                (ef_check$ef_pct < 40)),
+          identical(enroll, c("2024-02-01", "2025-11-30")))
+```
+
+| Item | HF-HOME |
+|---|---|
+| Design | Parallel-group, individually randomized, open-label RCT; 1:1; stratified by site and EF stratum (Reduced EF, below 40%; Preserved EF) |
+| Enrollment | Randomized on the index discharge date, `r enroll[1]` to `r enroll[2]`; `r format(n_rand, big.mark = ",")` per arm |
+| SAP | Version 1.0, locked 2026-04-23 at database lock, before any analysis of outcomes by arm; tag `sap-v1.0-locked` |
+| Interim reporting | Pooled data-completeness and event-rate reports only, before the lock |
+| Estimand | Marginal risk difference, usual care minus home health (positive is a reduction); treatment policy for non-receipt and crossover; composite strategy for death |
+| Primary estimator | Standardized (g-computation) risk difference from the covariate-adjusted logistic model of section 8; 95% CI by percentile bootstrap, 2,000 resamples, seed 20260423 |
+| Supportive summaries | The conditional odds ratio, labeled conditional; the unadjusted complete-case difference, which is not the primary analysis |
+| Missing outcome | Primary assumes MAR given arm and the adjustment covariates; the tipping-point grid is anchored so that its $\delta_U = \delta_H = 1$ cell is the primary estimate |
+| Design difference | A reduction from `r 100 * p_usual`% to `r 100 * p_home`%; the SAP names no MCID |
+| Subgroup | Arm by EF stratum (section 7): pre-specified, supportive, not confirmatory |
+| Blinding | None (open-label); the event the SAP precedes is the first analysis of outcomes by arm |
+| `demographics.csv` | Synthetic, but carries direct identifiers in realistic form; treated as protected health information (PHI): it never leaves the compendium, never enters an LLM prompt, and never appears in a deposit |
+
+: The HF-HOME facts, as fixed by SAP v1.0. Other chapters cite
+this table. {#tbl-hfhome-facts}
+
 ::: {.callout-important title='LLM prompt'}
 > **Context.** I am drafting sections 2 and 8 of a SAP for a
 > two-arm randomized trial. Attached: the protocol synopsis
 > (population, interventions, outcome definition, visit schedule)
-> and the design assumptions (control risk, effect worth
-> detecting, power, $\alpha$, expected unascertained fraction).
+> and the design assumptions (control risk, the reduction the
+> trial is designed to detect, power, $\alpha$, expected
+> unascertained fraction).
 >
 > **Constraints.** State the estimand by all five ICH E9(R1)
 > attributes, naming each intercurrent event and its strategy.
@@ -1526,7 +1659,8 @@ renegotiating with the program officer.
 ## Rules of thumb
 
 1. **Habit 5: pre-specify, then tag.** Write the estimand and the
-   analysis before data access, tag the SAP, and push the tag.
+   analysis before anyone sees outcomes by arm, tag the SAP at
+   that moment, and push the tag.
 2. **Habit 10: every number in the prose is computed.** The
    sample size, the power, and the odds ratio in the SAP come from
    code, which is how the 750-per-arm error was caught.

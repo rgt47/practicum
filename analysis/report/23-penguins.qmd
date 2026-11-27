@@ -2,8 +2,8 @@
 
 Penguins is clean, and clean data tempt you to skip the steps the
 earlier chapters argue for. Fit the obvious model and it reports a
-respectable $R^2$, four diagnostic plots with nothing alarming in
-them, and coefficients that read sensibly. Nevertheless, its
+respectable $R^2$, four diagnostic plots whose features look
+small, and coefficients that read sensibly. Nevertheless, its
 residuals separate by sex, a variable the model never saw, and
 none of the four standard plots shows it. This chapter runs the
 whole sequence of an analysis on that easy dataset, from scaffold
@@ -543,7 +543,16 @@ n_big_resid <- sum(abs(rstandard(fit)) > 3)
 fit_quad <- lm(body_mass_g ~ poly(flipper_length_mm, 2) + species,
                data = penguins_clean)
 quad_p <- anova(fit, fit_quad)[2, "Pr(>F)"]
+quad_sd_drop <- round(100 * (1 - sigma(fit_quad) / sigma(fit)), 1)
 resid_sd <- round(tapply(residuals(fit), penguins_clean$species, sd))
+```
+
+```{r}
+#| label: penguins-diagnostics-verify
+#| include: false
+# the table calls the curvature real (p < 0.01) but small (the
+# residual SD falls by under 5 percent)
+stopifnot(quad_p < 0.01, quad_sd_drop < 5)
 ```
 
 ```{r}
@@ -574,7 +583,7 @@ what it should show.
 
 | Panel | What it shows for this fit | Conclusion |
 |---|---|---|
-| Residuals vs fitted | Two clusters (Adelie and Chinstrap left, Gentoo right) and a smoother with a shallow dip; a quadratic flipper term improves the fit (*p* = `r format(signif(quad_p, 2), scientific = FALSE)`) | Mild curvature; small next to the residual spread, worth a sensitivity analysis |
+| Residuals vs fitted | Two clusters (Adelie and Chinstrap left, Gentoo right) and a smoother with a shallow dip; a quadratic flipper term improves the fit (*p* = `r format(signif(quad_p, 2), scientific = FALSE)`) | Real but small curvature: the quadratic term lowers the residual SD by only `r quad_sd_drop`%; worth a sensitivity analysis |
 | Q-Q | Points on the reference line; three birds sit slightly above it in the upper tail; standardized residuals beyond 3: `r n_big_resid` | No meaningful departure from normality |
 | Scale-location | Nearly flat; residual standard deviation (SD) is `r resid_sd[["Adelie"]]` g for Adelies, `r resid_sd[["Chinstrap"]]` g for Chinstraps, `r resid_sd[["Gentoo"]]` g for Gentoos | Modest heteroscedasticity by species; robust standard errors would be a reasonable sensitivity check |
 | Residuals vs leverage | Largest Cook's distance `r signif(cooks_max, 2)`, far below the conventional 0.5 | No single bird drives the fit |
@@ -625,6 +634,21 @@ sex_gap <- round(diff(tapply(penguins_resid$resid,
                              penguins_resid$sex, mean)), -1)
 ```
 
+```{r}
+#| label: penguins-resid-sex-verify
+#| include: false
+# males above females overall, and the gap is larger in Adelies and
+# Gentoos than in Chinstraps, as the text says
+gap_by_species <- with(penguins_resid,
+                       tapply(resid[sex == "male"], species[sex == "male"],
+                              mean) -
+                         tapply(resid[sex == "female"],
+                                species[sex == "female"], mean))
+stopifnot(sex_gap > 0,
+          gap_by_species[["Chinstrap"]] <
+            min(gap_by_species[c("Adelie", "Gentoo")]))
+```
+
 Males sit on average `r sex_gap` g above females at the same
 flipper length and species. The gap is large in Adelies and
 Gentoos and small in Chinstraps, which is itself a finding a
@@ -655,14 +679,25 @@ aic_drop <- AIC(fit) -
          data = penguins_clean))
 ```
 
-Resist over-modeling. The main-effects model fits well. An
+```{r}
+#| label: penguins-aic-verify
+#| include: false
+# 'favors the larger model clearly': relative likelihood below 0.05
+stopifnot(aic_drop > 0, exp(-aic_drop / 2) < 0.05)
+```
+
+The main-effects model is adequate for describing the
+within-species slope, but three checks point to a richer model:
+curvature, species-specific slopes, and sex. Report it with those
+checks, rather than adding terms until nothing is left. An
 interaction model, `body_mass_g ~ flipper_length_mm * species`,
 gives each species its own slope at the cost of two parameters.
 Its AIC (Akaike information criterion) is `r round(aic_drop, 1)`
 lower. An AIC difference of $\Delta$ gives the simpler model a
 relative likelihood of $e^{-\Delta/2}$ against the larger one. Here
 that is about `r signif(exp(-aic_drop / 2), 2)`, which favors the
-larger model without settling the matter. Whether to report it
+larger model clearly, though AIC alone does not decide what to
+report. Whether to report it
 depends on three things. The first is whether different slopes
 make biological sense (different body shapes make them
 plausible). The second is whether the goal is description or

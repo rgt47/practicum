@@ -540,12 +540,25 @@ same type and length, as here, `simplify = TRUE` fails silently and
 simplify, `sapply()` returns a vector or matrix instead of a list.
 That is, the type of what you get back depends on data you have
 not yet seen. `map()` always returns a list, whatever the input.
+`sapply()` never drops an element, because it calls `lapply()`,
+which returns one element per input; its risk is the type, not the
+length.
+
+```{r}
+#| label: functions-iteration-sapply-check
+#| include: false
+sapply_result <- sapply(site_labels, site_event_rate, data = hf_events)
+stopifnot(is.list(sapply_result),
+          length(sapply_result) == length(site_labels),
+          sum(vapply(sapply_result, is.null, logical(1))) == 4,
+          length(for_result) < length(site_labels))
+```
 
 @tbl-functions-iteration-compare summarizes the three.
 
 | | `for` (`result[[i]] <- f(x[i])`) | `sapply()` | `purrr::map()` |
 |---|---|---|---|
-| Length of result | Can shrink if `f()` returns `NULL` | Can shrink the same way inside its own loop | Always equals `length(x)` |
+| Length of result | Can shrink if `f()` returns `NULL` | One element (or column) per element of `x`; never shrinks, because it calls `lapply()` | Always equals `length(x)` |
 | Return type | Whatever you built | Vector, matrix, or list, decided after the fact | Always a list |
 | On an error | Stops the whole loop immediately | Stops the whole call immediately | Stops, unless wrapped (below) |
 
@@ -1164,8 +1177,9 @@ than merely confirming that the function returned.
 3. **`map()` over `for` or `sapply()` when the length or type of the
    result matters.** `map()` always returns a list the same length
    as its input. A `for` loop assigning a possibly-`NULL` value
-   with `[[<-` can silently shrink. `sapply()`'s return type
-   depends on what the calls happen to return.
+   with `[[<-` can silently shrink. `sapply()` keeps the length,
+   but its return type depends on what the calls happen to
+   return.
 4. **Habit 8: make the quiet failure loud.** A function that returns
    `NULL`, or a mean computed over the wrong rows, produces a
    plausible-looking answer with no error. `rlang::abort()` with a
@@ -1203,7 +1217,7 @@ than merely confirming that the function returned.
 | Return early | `if (bad) return(NA)` | An implicit `NULL` from a conditional with no `else` |
 | Make a closure | `function(data) function(x) ...` | A function needing a global variable it should not depend on |
 | Inspect a closure's captured value | `environment(f)$data` | Assuming a closure reads a name 'live' |
-| Iterate, preserving length and type | `purrr::map(x, f)` | A `for` loop or `sapply()` silently shrinking or changing type |
+| Iterate, preserving length and type | `purrr::map(x, f)` | A `for` loop silently shrinking, or `sapply()` changing type |
 | Iterate numeric results | `purrr::map_dbl(x, f)` | A list where a numeric vector was expected |
 | Catch errors per element | `purrr::possibly(f, otherwise = NA)` | A `for` loop stopping at the first failure |
 | Catch errors, keep the reason | `purrr::safely(f)` | Losing which inputs failed and why |

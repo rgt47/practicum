@@ -109,7 +109,8 @@ VOLUME_TITLE = {
     3: 'Industry Practice',
 }
 
-FRONT_SHARED = ['half-title', 'copyright', 'index', 'preface', 'conventions', '00-intro']
+FRONT_SHARED = ['half-title', 'copyright', 'index', 'preface', 'conventions', '00-intro',
+                'before-you-start']
 
 # Ordered (part file without .qmd, [chapter files without .qmd]) per
 # volume. A part of None means the chapters appear with no part
@@ -268,7 +269,8 @@ def main():
 
         about_file = f'vol{vol}-about'
         chapters_yml = ['half-title.qmd', 'copyright.qmd', f'{about_file}.qmd',
-                         'index.qmd', 'preface.qmd', 'conventions.qmd', '00-intro.qmd']
+                         'index.qmd', 'preface.qmd', 'conventions.qmd', '00-intro.qmd',
+                         'before-you-start.qmd']
         for part, chapters in structure:
             if part:
                 chapters_yml.append({

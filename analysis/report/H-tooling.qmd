@@ -109,6 +109,43 @@ yourself where you want control of every edit. An agent is more
 capable and more dangerous than a chat window, and every rule in
 @sec-ai-governance applies to it.
 
+@sec-ai-governance asks you to deny the agent reads of secrets and
+raw data. As of 2026-11, Claude Code takes such rules in a
+settings file (display-only):
+
+```json
+{
+  "permissions": {
+    "deny": [
+      "Read(//**/.Renviron)",
+      "Read(//**/.env)",
+      "Read(//**/.env.*)",
+      "Read(//**/raw_data/**)"
+    ]
+  }
+}
+```
+
+Where the rules live and how a pattern is anchored both matter.
+Claude Code reads a project's `.claude/settings.json` from the
+directory where the session starts, so a file committed at the
+project root is ignored by a session started in
+`analysis/report/`. A pattern without a leading `//` is matched
+only at or below the starting directory, so even `**/.Renviron`
+misses a `.Renviron` one level up. The patterns above begin with
+`//`, which anchors them at the filesystem root, so they match
+these files wherever they sit and wherever the session starts.
+Put them in your user settings, `~/.claude/settings.json`, which
+every session reads; a copy in the project's file then serves
+collaborators who start at the project root. The `Read` rules cover the agent's own file-reading and search
+tools on a best-effort basis. Its documentation says they do not
+cover a program the agent runs that opens files itself, such as an
+R or Python script, and it points to the agent's operating-system
+sandbox for that. Other agents have equivalent settings under
+other names; check their documentation, because these interfaces
+change. A copy of the project without the files, or a container
+without them mounted, remains the stronger arrangement.
+
 ### Live documentation with `btw`
 
 The `btw` package gives a model the documentation of your
@@ -124,7 +161,8 @@ btw::btw("{dplyr}", "?dplyr::left_join", trial)
 ```
 
 ```bash
-claude mcp add -s user r-btw -- Rscript -e "btw::btw_mcp_server()"
+claude mcp add -s user r-btw -- \
+  Rscript -e "btw::btw_mcp_server(tools = btw::btw_tools('docs'))"
 ```
 
 The first call gathers a package overview, a help page, and a
@@ -132,7 +170,25 @@ description of a data frame for pasting into a chat. The second
 registers `btw`'s MCP server with Claude Code; other agents have
 equivalent commands. A description of a data frame includes
 values from it, so the governance rules apply to what `btw` sends.
-Point it at synthetic data.
+Point it at synthetic data with no identifier columns, never at
+HF-HOME's `demographics.csv`, which the book handles as PHI.
+Running `btw::btw_mcp_session()` in an interactive R session gives the MCP server, and so the agent,
+access to that session and whatever it has loaded. Do that only
+in a session that holds public data or synthetic data with no
+identifier columns, never in one in which a restricted extract,
+or any file treated as PHI, is loaded. The server's `tools`
+argument limits what the agent may call. The registration above
+passes `btw::btw_tools('docs')`, which offers only the tools that
+read help pages, vignettes, and NEWS files (as of 2026-11, `btw`
+1.5.0, per its reference pages for `btw_mcp_server()` and
+`btw_tools()`). Called with no `tools` argument, the server offers
+every group. Several of those groups do more than read
+documentation. The `pkg` group checks, tests, and loads the
+project's own code, and that code reads the project's data
+whatever the agent's deny rules say. Other groups reach files and
+the R environment. Do not enable any group beyond `docs` in a
+project that holds protected data, or data the book treats as
+PHI.
 
 ### Exercises
 
@@ -166,10 +222,16 @@ unsupervised on a column of data, build a labeled validation set,
 score the step against it, and decide a threshold before you see
 the number. The code that implements that idea belongs in this
 appendix, because the function names on an LLM client change
-faster than the practice does. The script below is complete
-enough to run as written, given an API key and the packages
-installed. The HF-HOME `med_text` example is the one
-@sec-ai-eval walks through by hand.
+faster than the practice does. The script below is meant to run
+as written, given an API key and the packages installed. Here it
+is display-only: `ellmer` is not installed in the environment that
+builds this book, so the script was checked against the `ellmer`
+0.5.2 reference documentation
+(<https://ellmer.tidyverse.org/reference/>) as of 2026-11, not
+executed. It uses `chat$chat_structured()`; the
+older `chat$extract_data()` was removed in `ellmer` 0.4.0. The
+HF-HOME `med_text` example is the one @sec-ai-eval walks through
+by hand.
 
 ```r
 # R/eval_med_frequency.R
@@ -186,11 +248,12 @@ classify_frequency <- function(med_text, model_id) {
     "You classify a medication dosing instruction by frequency.",
     "Answer with exactly one category."
   ))
-  chat$extract_data(
+  answer <- chat$chat_structured(
     paste("Dosing instruction:", med_text),
     type = type_enum(c("once daily", "twice daily",
                        "as needed", "other"))
   )
+  as.character(answer)
 }
 
 #' Score a labeled validation set against the classifier

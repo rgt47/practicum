@@ -467,7 +467,21 @@ command-line tool `gh` and registers it as the remote `origin`.
 The `-u origin main` on the first push sets the upstream, so that
 later `git push` and `git pull` need no arguments. Make
 repositories public deliberately, never by accident. A private
-repository costs nothing.
+repository costs nothing, but private describes who can see it,
+not where the data may go.
+
+::: {.callout-warning title='Pitfall'}
+**Private is not approved.** Do not push data covered by HIPAA, a
+data use agreement (DUA), or an IRB protocol to a GitHub
+repository, private or not, unless your institution has approved
+that service for that data. Many institutions provide a GitHub
+Enterprise or GitLab instance that is approved; a personal account
+on github.com usually is not. Version the code and keep the raw
+data out: list the raw-data directory (`data/raw/` in the worked
+example below) in `.gitignore` before the first `git add`, and
+record in the README where the data live and how an authorized
+person obtains them (@sec-deident-obligations).
+:::
 
 GitHub stopped accepting account passwords for Git operations in
 2021, so you authenticate in one of two ways.
@@ -728,7 +742,7 @@ mkdir ~/research/readmissions && cd ~/research/readmissions
 git init -b main
 echo "# Readmissions analysis" > README.md
 printf '%s\n' '*.html' '*.pdf' '.Rproj.user/' '.Rhistory' \
-  '.RData' '.Renviron' > .gitignore
+  '.RData' '.Renviron' 'data/raw/' > .gitignore
 git add . && git commit -m "Initial structure"
 gh repo create readmissions --private --source=. --remote=origin
 git push -u origin main
@@ -740,7 +754,7 @@ git commit -m "Initial EDA, summarizing 30-day rates"
 # week 4: try a sensitivity analysis on a branch
 git switch -c sensitivity-mnar
 git add R/03_sensitivity.R
-git commit -m "MNAR sensitivity by IPW"
+git commit -m "MNAR sensitivity by delta adjustment (tipping point)"
 git switch main
 git merge sensitivity-mnar
 git branch -d sensitivity-mnar
@@ -759,10 +773,11 @@ git push origin v1.1-jbs-revision-1
 ```
 
 The `.gitignore` written on day 1 keeps rendered output, editor
-state, the saved workspace, and the secrets file out of every
-later `git add .`. The branch kept the sensitivity work, an
-inverse probability weighting (IPW) analysis, isolated until it
-was ready. The tags make the timeline navigable, and the remote is
+state, the saved workspace, the secrets file, and the raw data
+out of every later `git add .`, so the daily push sends code and
+never the protected extract. The branch kept the sensitivity
+work, a delta-adjustment tipping-point analysis under MNAR
+(@sec-missing-trials), isolated until it was ready. The tags make the timeline navigable, and the remote is
 the off-site backup if the laptop dies.
 
 ::: {.callout-tip title='Verification'}
@@ -795,7 +810,9 @@ recovered only through the reflog.
 
 1. **Habit 3: version control from day one.** One logical change
    per commit, a message that says why, and a push to a private
-   remote at the end of each day.
+   remote at the end of each day. The push carries code, not
+   protected data: raw data stay in `.gitignore` unless your
+   institution has approved the remote for them.
 2. **Habit 5: pre-specify, then tag.** Tag every irreversible
    moment (the analysis plan, each submission, results sent to the
    PI), so that 'what exactly did we report?' has an answer.
@@ -811,8 +828,9 @@ recovered only through the reflog.
    with any content, and commit with `git add .`. Then tag the
    commit `v1.1-compendium`. Which files did the commit contain?
 7. *On your own work (no key).* Put a current project under Git
-   with a `.gitignore` written before the first `git add`, push it
-   to a private remote, and tag the last version you sent to
+   with a `.gitignore` written before the first `git add` that
+   excludes any protected data, push it to a private remote, and
+   tag the last version you sent to
    anyone.
 
 ::: {.callout-note collapse='true' title='Solution'}

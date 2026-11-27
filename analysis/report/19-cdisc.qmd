@@ -1185,14 +1185,26 @@ that any particular record be kept. Rather, it applies once a sponsor
 chooses to keep a required record in electronic form. The requirement
 itself comes from some other FDA regulation (the 'predicate rule'). The
 clinical data underlying a new drug application are one instance.
-Three obligations matter most to a
+
+In practice FDA reads Part 11 through its September 2003 guidance,
+*Part 11, Electronic Records; Electronic Signatures: Scope and
+Application* [@fda2003part11]. The guidance narrows the rule's
+scope and states that FDA does not intend to take enforcement action
+on the rule's requirements for validation, audit trails, record
+retention, and record copying. In their place it expects the sponsor
+to meet the predicate rules and to base its validation and audit
+trail decisions on a justified and documented risk assessment. FDA
+continues to enforce the remaining controls, among them limiting
+system access to authorized individuals and the requirements for
+electronic signatures. Part 11 has therefore been applied in a
+risk-based way since 2003. Three obligations matter most to a
 statistician or programmer who works inside a system built to satisfy
 Part 11.
 
-**Audit trails.** A system covered by Part 11 must generate a
-computer-generated, time-stamped audit trail. The trail records who
-created, modified, or deleted a record, and when, without obscuring the
-earlier entries. For an ADaM dataset this means the specification, the
+**Audit trails.** The rule's text requires a system covered by Part 11
+to generate a computer-generated, time-stamped audit trail. The trail
+records who created, modified, or deleted a record, and when, without
+obscuring the earlier entries. For an ADaM dataset this means the specification, the
 programs, and the dataset itself typically live in a validated system
 that logs every change. Examples are a clinical trial management system
 or a controlled document and code repository. They do not live in a
@@ -1284,7 +1296,9 @@ intended use. The mnemonic is a convenient checklist against which to
 read a sponsor's data-management SOPs.
 
 Part 11 and E6(R3) are not redundant. Part 11 is a US rule about when an
-electronic record substitutes for a paper one. E6(R3) is an
+electronic record substitutes for a paper one, and since 2003 FDA has
+enforced parts of it according to the sponsor's documented risk
+assessment. E6(R3) is an
 international guideline about how a sponsor manages the quality of a
 clinical trial. The integrity of its computerized systems is one part of
 that. A sponsor operating a Part 11-compliant system has satisfied one
@@ -1347,19 +1361,24 @@ regulatory submission. At a high level, an eCTD submission is organized
 into five numbered modules. Module 1 holds region-specific
 administrative information. Modules 2 through 4 hold the Common
 Technical Document summaries, quality, and nonclinical information.
-Module 5 holds the clinical study reports. For each study it includes
-the datasets, the ADaM and SDTM metadata (Define-XML), and the analysis
-programs, in a defined subfolder structure. A submission is built
+Module 5 holds the clinical study reports. Its top-level
+`m5/datasets/` folder holds, for each study, the datasets, the ADaM
+and SDTM metadata (Define-XML), and the analysis programs, in a
+subfolder structure that FDA specifies. A submission is built
 incrementally over a product's life cycle. Each later submission adds or
 replaces eCTD 'leaves' rather than restarting the folder from scratch.
 This is part of why the ADRG and SDRG (@tbl-cdisc-package) exist as
-narrative guides to what changed and why. Within Module 5, a study's
-materials sit under a folder keyed to its study identifier.
-Conventional subfolders separate the datasets themselves from the
-programs that produced them. Most sponsors have converged on the names
-`datasets/` and `analysis/programs/`, though the eCTD standard itself
-does not mandate these exact names. Define-XML lives beside the
-datasets it describes. A reviewer opening the study folder can
+narrative guides to what changed and why. FDA's Study Data Technical
+Conformance Guide fixes the layout
+[@fda2024conformance]. A study's materials sit under
+`m5/datasets/<study>/`, named with the study identifier. SDTM
+datasets go in `m5/datasets/<study>/tabulations/sdtm/`, ADaM datasets
+in `m5/datasets/<study>/analysis/adam/datasets/`, and the programs
+that produced the ADaM datasets, tables, and figures in
+`m5/datasets/<study>/analysis/adam/programs/`. Further subfolders
+hold legacy (non-CDISC) data, miscellaneous datasets, and subject
+profiles. Define-XML is submitted as one file per standard, beside
+the datasets it describes. A reviewer opening the study folder can
 therefore move from a variable's entry in Define-XML to the dataset
 that contains it. Where provided, the reviewer can also move on to the
 program that derived it, without leaving the submission's own folder
@@ -1541,7 +1560,10 @@ the check on the values.
 - [@mancini2026admiral], the `admiral` package and its vignettes,
   which derive every common ADaM dataset in R.
 - [@fda2024conformance], the FDA Study Data Technical Conformance
-  Guide, which states what a submission must contain.
+  Guide, which states what a submission must contain and the folder
+  layout of its study data.
+- [@fda2003part11], FDA's 2003 Part 11 Scope and Application
+  guidance, which states how FDA enforces Part 11 in practice.
 - [@ich2025e6r3], the ICH E6(R3) Good Clinical Practice guideline,
   for its risk-based approach to computerized systems and data
   governance.

@@ -3,7 +3,7 @@
 2. **Raw data are evidence; derived data are a build product.**
    Never edit what you received; regenerate everything else.
 3. **Version control from day one.** Every change is a commit;
-   tag what you submit.
+   tag what you submit. Commit code, not protected data.
 4. **Pin the environment.** Snapshot writes the lockfile, restore
    reads it, and a container pins what the lockfile cannot.
 5. **Pre-specify, then tag.** Write the analysis plan and tag it

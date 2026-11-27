@@ -479,7 +479,7 @@ writeLines(c("project:", "  type: default",
            file.path(proj, "_quarto.yml"))
 writeLines(c(
   '---',
-  'title: "HF-HOME: 30-day outcomes by arm"',
+  'title: "HF-HOME: pooled 30-day outcome"',
   'format: gfm',
   '---',
   '',
@@ -487,13 +487,12 @@ writeLines(c(
   '#| include: false',
   'd <- read.csv("data/trial.csv")',
   'obs <- d[!is.na(d$event_30d), ]',
-  'pct <- function(a) round(100 * mean(obs$event_30d[obs$arm == a]), 1)',
   '```',
   '',
   'Of `r nrow(d)` patients randomized, `r nrow(obs)` had the',
   'primary outcome ascertained. Readmission or death within 30',
-  'days occurred in `r pct("Usual care")`% under usual care and',
-  '`r pct("Home health")`% with home health.'
+  'days occurred in `r round(100 * mean(obs$event_30d), 1)`% of',
+  'them, both arms pooled.'
 ), file.path(proj, "report.qmd"))
 
 render_report <- function(target, ...) {
@@ -518,11 +517,18 @@ spelling shown earlier in the chapter.
     write that spelling into a file this way.
 
 The interim extract holds the patients randomized by the end of
-March 2025. Render the whole project, as a build script or CI would:
+March 2025, more than a year before the SAP was locked
+(@tbl-hfhome-facts). The report is therefore pooled, and the
+extract it reads carries no `arm` column. Before the lock the
+study team sees only pooled completeness and event rates;
+outcomes by arm wait for the locked plan
+(@sec-analysis-plan-tagging). Render the whole project, as a
+build script or CI would:
 
 ```{r}
 #| label: quarto-worked-interim
-interim <- trial[trial$rand_date <= "2025-03-31", ]
+report_cols <- c("patient_id", "site", "rand_date", "event_30d")
+interim <- trial[trial$rand_date <= "2025-03-31", report_cols]
 write.csv(interim, file.path(proj, "data", "trial.csv"),
           row.names = FALSE)
 render_report(proj)
@@ -533,7 +539,7 @@ project again:
 
 ```{r}
 #| label: quarto-worked-stale
-write.csv(trial, file.path(proj, "data", "trial.csv"),
+write.csv(trial[report_cols], file.path(proj, "data", "trial.csv"),
           row.names = FALSE)
 stale <- render_report(proj)
 stale
@@ -574,7 +580,7 @@ Use a model to convert typed numbers to inline code, and check the
 result by changing the data.
 
 > **Context.** Below are the data dictionary for `trial.csv`
-> (`patient_id`, `site`, `rand_date`, `arm`, `event_30d`) and the
+> (`patient_id`, `site`, `rand_date`, `event_30d`) and the
 > results paragraph of a Quarto report whose setup chunk reads
 > `data/trial.csv` into `d`. Every number in the paragraph was
 > typed by hand.
@@ -999,9 +1005,10 @@ next two finish with a defect in the output. {#tbl-rmd-render-failures}
 
 ### Worked example: a render that fails, then succeeds wrongly
 
-The example renders a one-figure HF-HOME report, from the `trial`
-table of @sec-quarto-worked, in a temporary directory, with two
-defects planted from real conversions: a setup
+The example renders a one-figure HF-HOME report of the primary
+outcome by arm, the kind written only after the SAP lock, from the
+`trial` table of @sec-quarto-worked, in a temporary directory,
+with two defects planted from real conversions: a setup
 chunk left at `eval: false` from drafting, and a figure label that
 kept its R Markdown name. It runs the real `quarto` command, so
 the log below is what you would see.[^r-libs]
