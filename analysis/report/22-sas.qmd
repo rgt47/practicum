@@ -60,9 +60,12 @@ library(mmrm)
 library(palmerpenguins)
 ```
 
-No SAS installation is needed. Every SAS block in this chapter is
-display-only and has not been run for this edition. The R code
-beside it runs.
+No SAS installation is needed. The R code runs each time the book
+is built. The SAS blocks do not: they were run on SAS OnDemand for
+Academics (SAS 9.4M9) on 27 November 2026 and checked against the
+R code beside them. Most SAS blocks read a dataset (`demo`,
+`trial`, `long`, `penguins`) that you first build with that R code
+and import into SAS.
 
 **You'll be able to.**
 
@@ -156,13 +159,16 @@ Note the user ID that ODA assigns: your home folder is
 
 ODA is a cloud service outside your institution, so the book's
 data rule applies to it (@sec-ai-governance): upload only what you
-could publish. For this chapter that means the `ADSL` and `ADTTE`
-transport files with their calendar-date columns (`RANDDT`,
-`STARTDT`, `ADT`) dropped before you write them: the SAS
-procedures below use the analysis time `AVAL`, the censoring code
-`CNSR`, and the covariates, never a date. Do not upload the raw
-HF-HOME files, and never upload real patient data unless your
-institution has approved ODA for it.
+could publish. For this chapter that means a separate upload copy
+of `ADTTE`, written in @sec-sas-transport. It has no subject
+identifier (`USUBJID`), no calendar dates (`STARTDT`, `ADT`), and
+ages above 89 recorded as 90, as the Safe Harbor standard
+requires. The SAS procedures below use the analysis time `AVAL`,
+the censoring code `CNSR`, and the covariates, never a date or an
+identifier. The transport files that keep the dates stay on your
+machine. Do not upload the raw HF-HOME files, and never upload
+real patient data unless your institution has approved ODA for
+it.
 
 [^oda]: As of 2026-11, checked against SAS's registration guide.
     ODA sessions have memory and storage limits
@@ -258,9 +264,12 @@ run;
 
 A library (`libname`) is a directory of SAS datasets. Datasets in
 `WORK`, the temporary library, vanish at the end of the session;
-named libraries persist.
+named libraries persist. A `libname` fails with
+`ERROR: Library MYLIB does not exist.` if its folder is missing,
+unless the `DLCREATEDIR` option tells SAS to create it.
 
 ```sas
+options dlcreatedir;
 libname mylib '/home/u99999999/data';
 data mylib.demo_archive;
   set work.demo;
@@ -355,10 +364,13 @@ R equivalent:
 #| label: sas-glm-equivalent
 #| message: false
 library(palmerpenguins)
-penguins_clean <- na.omit(penguins)
+# PROC GLM drops only the rows missing a model variable
+penguins_model <- filter(penguins, !is.na(body_mass_g),
+                         !is.na(flipper_length_mm))
 
 fit <- lm(body_mass_g ~ species + flipper_length_mm,
-          data = penguins_clean)
+          data = penguins_model)
+nobs(fit)
 emmeans::emmeans(fit, "species", contr = "pairwise",
                  infer = TRUE)
 ```
@@ -374,6 +386,14 @@ contrast, `lm()` reports each against the *first* (Adelie). The
 `flipper_length_mm` slope, the overall fit, and the fitted values
 match exactly. To make the `species` rows match term for term,
 relevel in R with `relevel(species, ref = 'Gentoo')`.
+
+All of this assumes the same rows. `PROC GLM` drops a row only if
+it is missing a variable in the model, so the R code drops the
+same rows. Had it used `na.omit(penguins)`, it would also have
+dropped the penguins missing only `sex`, a variable this model
+does not use. Every estimate would then differ slightly, with no
+message on either side. Compare `nobs(fit)` with the
+'Number of Observations Used' line before comparing anything else.
 
 ### `PROC LOGISTIC` and reference coding
 
@@ -435,7 +455,7 @@ programs run and print a plausible table.
 | Coding of a categorical predictor | Reference (treatment) contrasts | `LOGISTIC`: effect coding; `GENMOD`: `PARAM = GLM`; `GLM`, `MIXED`: less-than-full-rank | `PARAM = REF`, or compare marginal means |
 | Modeled outcome in logistic regression | `P(y = 1)` (the second factor level) | The lowest ordered value, `P(y = 0)` | `MODEL y (EVENT = '1') =` |
 | Mixed-model covariance | `lmer()`: random effects only; `mmrm()`: the structure in the formula | `RANDOM`: variance components (`VC`); `REPEATED` needs `TYPE =` | `TYPE = UN` with `us()`, or the same named structure |
-| Denominator degrees of freedom | `lmer()`: none; `mmrm()`: Satterthwaite | Containment or between-within, by statement | `method = "Kenward-Roger"`; `DDFM = KR` |
+| Denominator degrees of freedom | `lmer()`: none; `mmrm()`: Satterthwaite | Containment or between-within, by statement | `method = "Kenward-Roger"`, with `vcov = "Kenward-Roger-Linear"` for `us()`; `DDFM = KR` |
 | Tied event times in a Cox model | Efron | Breslow | `ties = "breslow"`, or `TIES = EFRON` |
 | Confidence interval for a survival curve | Log (`conf.type = "log"`) | Log-log (`CONFTYPE = LOGLOG`) | Either, stated |
 | Censoring indicator | `Surv(t, e)`: `e = 1` is an event | `TIME t*c(list)`: values in the list are censored | CDISC: `Surv(AVAL, CNSR == 0)`; `aval*cnsr(1 2)` |
@@ -474,26 +494,35 @@ marks an event. SAS's `TIME aval*cnsr(1)` lists the values that
 mark *censoring*. The CDISC `CNSR` variable codes 0 as the event.
 A model that writes `aval*cnsr(0)` for an ADaM dataset has
 inverted the analysis. *Check.* Run both programs on the same data
-and compare estimates to four decimal places. Trace any
-disagreement to a row of @tbl-sas-defaults before accepting
-either.
+and compare estimates rounded to four significant digits
+(`signif(x, 4)` in R). Do not demand more: SAS's default
+convergence criteria stop iterating earlier than R's, and in this
+chapter's logistic example the two intercepts differ in the fifth
+significant digit with every setting correct. Trace
+any larger disagreement to a row of @tbl-sas-defaults before
+accepting either.
 :::
 
 ### A side-by-side example
 
-A penguin model in both languages:
+A penguin model in both languages. R also writes the CSV file that
+SAS will import, with missing values as empty fields:
 
 ```{r}
 #| label: sas-r-reference-fit
 fit <- lm(body_mass_g ~ flipper_length_mm + species,
           data = na.omit(penguins))
 broom::tidy(fit, conf.int = TRUE)
+
+readr::write_csv(penguins, file.path(tempdir(), "penguins.csv"),
+                 na = "")
 ```
 
 ```sas
 proc import datafile = '/home/u99999999/penguins.csv'
             out = work.penguins dbms = csv replace;
   getnames = yes;
+  guessingrows = max;
 run;
 
 data work.penguins_clean;
@@ -510,12 +539,18 @@ quit;
 
 The slope, the overall fit, and the fitted values agree. The
 `species` rows differ by reference level, as in the `PROC GLM`
-example above. One more difference can hide in the import. R's
-`read.csv()` reads the text `NA` as missing. `PROC IMPORT` treats
-it as an ordinary value and may read a numeric column that
-contains it as character. As a result, `cmiss()` may count
-different rows as complete. Compare the number of observations
-used before comparing estimates.
+example above. Two settings in the import keep the two sides
+on the same data. First, `na = ""`: R's `write.csv()` and
+`write_csv()` write a missing value as the text `NA` by default.
+`PROC IMPORT` reads `NA` as an ordinary value, makes every
+measurement column character, and `PROC GLM` then stops with
+`ERROR: Variable body_mass_g in list does not match type
+prescribed for this list.` Second, `guessingrows = max`:
+`PROC IMPORT` sets each column's type and length from the first
+20 rows by default. All of those rows are Adelie, so `Chinstrap`
+arrives cut to `Chinstra`, with no message. Even with both set,
+compare the number of observations used before comparing
+estimates.
 
 ### Exercises
 
@@ -612,7 +647,7 @@ round(c(efron = exp(coef(efron)), breslow = exp(coef(breslow))), 4)
 The two hazard ratios differ by
 `r sprintf("%.4f", abs(exp(coef(breslow)) - exp(coef(efron))))`.
 That is too little to change any conclusion, but enough to fail a
-validation that compares results to four decimal places.
+validation that compares results to four significant digits.
 `PROC PHREG` without `TIES = EFRON` reproduces the second number,
 not the first. Neither is wrong. The specification should name
 one, and both programs should use it.
@@ -717,7 +752,8 @@ R equivalent:
 library(mmrm)
 
 fit_mmrm <- mmrm(y ~ treatment * visit + us(visit | subject),
-                 data = long, method = "Kenward-Roger")
+                 data = long, method = "Kenward-Roger",
+                 vcov = "Kenward-Roger-Linear")
 emmeans::emmeans(fit_mmrm, ~ treatment | visit) |>
   pairs(reverse = TRUE)
 ```
@@ -725,8 +761,16 @@ emmeans::emmeans(fit_mmrm, ~ treatment | visit) |>
 The two sides agree on the fitted model only because three
 settings were made to agree. These are the covariance (`TYPE = UN`
 and `us()`), the estimation method (REML in both), and the
-denominator degrees of freedom (`DDFM = KR` and
-`method = "Kenward-Roger"`). If you leave out `DDFM = KR`, SAS
+Kenward-Roger adjustment, which corrects both the standard errors
+and the degrees of freedom (`DDFM = KR` in SAS;
+`method = "Kenward-Roger"` with
+`vcov = "Kenward-Roger-Linear"` in R). The `vcov` setting matters
+only for an unstructured covariance. There, `mmrm`'s default
+Kenward-Roger computation differs from SAS's, and the `mmrm`
+documentation recommends the linear form to match SAS. Checked on
+this chapter's data, the default gave standard errors one to three
+percent smaller than `PROC MIXED`; the linear form agreed with it
+to six digits. If you leave out `DDFM = KR`, SAS
 uses the between-within method. With `TYPE = UN` and no `RANDOM`
 statement, that method gives every effect the between-subject
 degrees of freedom. If you leave out `method =`, `mmrm` uses
@@ -765,8 +809,10 @@ subject type = un;` and no `DDFM =`. What do you change?
 **Answer.** The degrees of freedom. Without `DDFM =`, a model with
 only a `REPEATED` statement uses the between-within method. Your
 `mmrm` fit used Kenward-Roger or Satterthwaite. Add `DDFM = KR` in
-SAS (or choose the same method in `mmrm`), and the intervals
-should then agree. Equal estimates with unequal intervals point at
+SAS, and in `mmrm` use `method = "Kenward-Roger"` with
+`vcov = "Kenward-Roger-Linear"`, because the default
+Kenward-Roger computation does not match SAS for an unstructured
+covariance. The intervals should then agree. Equal estimates with unequal intervals point at
 the degrees of freedom or the covariance structure, not the mean
 model.
 :::
@@ -839,8 +885,11 @@ stopifnot(nrow(adtte) == nrow(adsl), !anyDuplicated(adtte$USUBJID),
                                       na.rm = TRUE))
 ```
 
-The SAS side reads `adtte.xpt`, written from R in
-@sec-sas-transport. `CNSR` takes the values 1 (no event by day 30)
+The SAS side reads `adtte_oda.xpt`, the upload copy written from R
+in @sec-sas-transport. Its ages are capped at 90, so the SAS
+estimates differ from the R fit below, most for `age`, which
+changes in the second significant digit. To compare the two, refit
+R on the same file. `CNSR` takes the values 1 (no event by day 30)
 and 2 (lost to follow-up), so the censoring list names both:
 
 ```sas
@@ -1143,10 +1192,26 @@ write_xpt(adtte_out, file.path(xpt_dir, "adtte.xpt"),
           version = 5, name = "ADTTE")
 ```
 
-In SAS:
+That file keeps the subject identifier and the calendar dates, so
+it stays on your machine. The copy for a cloud service such as ODA
+drops them and records ages above 89 as 90 (@sec-sas-when):
+
+```{r}
+#| label: sas-write-xpt-upload
+adtte_upload <- adtte_out |>
+  select(-USUBJID, -STARTDT, -ADT) |>
+  mutate(AGE = pmin(AGE, 90))
+stopifnot(!any(c("USUBJID", "STARTDT", "ADT") %in%
+                 names(adtte_upload)),
+          max(adtte_upload$AGE) <= 90)
+write_xpt(adtte_upload, file.path(xpt_dir, "adtte_oda.xpt"),
+          version = 5, name = "ADTTE")
+```
+
+In SAS, after uploading `adtte_oda.xpt` to your home folder:
 
 ```sas
-libname x xport '/home/u99999999/adtte.xpt';
+libname x xport '/home/u99999999/adtte_oda.xpt';
 proc copy in = x out = work; run;
 libname x clear;
 ```
@@ -1203,13 +1268,16 @@ run;
 libname out xport '/home/u99999999/results.xpt';
 data out.pe;
   set pe(keep = Parameter Estimate StdErr HazardRatio
-         rename = (HazardRatio = HR));
+         rename = (Parameter = Param HazardRatio = HR));
 run;
 libname out clear;
 ```
 
-`HazardRatio` is renamed because version 5 names are limited to
-eight characters. The R side reads the file and builds the table.
+`Parameter` and `HazardRatio` are renamed because version 5 names
+are limited to eight characters. Leave either name as it is and
+the step stops with `ERROR: The variable name Parameter is illegal
+for the version 6 file OUT.PE.DATA.` (SAS's name for this
+transport format). The R side reads the file and builds the table.
 Below, a file written from R's own fit stands in for the one SAS
 would write, so that the R side runs here.
 
@@ -1219,7 +1287,7 @@ would write, so that the R side runs here.
 cox_itt <- coxph(Surv(AVAL, CNSR == 0) ~ TRT01P, data = analysis)
 results_path <- file.path(xpt_dir, "results.xpt")
 write_xpt(
-  data.frame(Parameter = "TRT01P",
+  data.frame(Param     = "TRT01P",
              Estimate  = unname(coef(cox_itt)),
              StdErr    = unname(sqrt(diag(vcov(cox_itt)))),
              HR        = unname(exp(coef(cox_itt)))),
@@ -1294,8 +1362,9 @@ is why the error survives until someone reads a date.
    @sec-sas-survival would compute, and write the SAS program
    that would confirm it.
 7. *On your own work (no key).* If you have SAS access (ODA is
-   enough), run that `PROC PHREG` program on your `adtte.xpt` and
-   compare the hazard ratios with R's to four decimal places.
+   enough), run that `PROC PHREG` program on your
+   `adtte_oda.xpt`, refit R on the same file, and compare the
+   hazard ratios rounded to four significant digits.
    Before you look, predict from @tbl-sas-defaults which numbers
    will differ if you remove `ties = efron`.
 
