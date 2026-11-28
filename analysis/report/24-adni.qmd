@@ -129,11 +129,13 @@ highest risk enables targeted intervention trials, earlier
 counseling, and informed family planning. A model with modest
 discrimination is useful clinically. Here modest means an area
 under the receiver operating characteristic (ROC) curve, AUC, of
-0.75 to 0.80. A model with an AUC of 0.95 has probably been
-trained or evaluated wrong. Prior work [@grassi2019novel] has
-established age, education, APOE4 status, and baseline ADAS13 as
-reliable predictors. The question is whether a multivariable model
-outperforms any one of them.
+0.75 to 0.80. The model this chapter fits to synthetic data
+(@sec-adni-model) reaches about 0.66, below that range; its
+numbers check the code, not the disease. A model with an AUC of
+0.95 has probably been trained or evaluated wrong. Prior work
+[@grassi2019novel] has established age, education, APOE4 status,
+and baseline ADAS13 as reliable predictors. The question is
+whether a multivariable model outperforms any one of them.
 
 ### The ADNI dataset
 
@@ -526,8 +528,9 @@ censors early leavers at their last visit. That means a
 Kaplan-Meier estimate for the three-year risk, and a Cox or
 discrete-time model for prediction. Both are unbiased when dropout
 is unrelated to the risk of conversion. The SAP pre-specifies
-which approach is primary, and the other is a sensitivity
-analysis. The excluded count goes in the follow-up box of
+exclusion, the approach the code takes, as primary, and the
+censored time-to-event analysis as a sensitivity analysis. The
+excluded count goes in the follow-up box of
 @fig-adni-cohort.
 
 ```{r}
@@ -536,6 +539,14 @@ analysis. The excluded count goes in the follow-up box of
 naive_pct <- round(100 * mean(cohort$converted_by_3y))
 correct_pct <- round(100 * mean(analytic_cohort$converted_3y))
 n_unobserved <- sum(!cohort$outcome_observed)
+```
+
+```{r}
+#| label: adni-naive-rate-guard
+#| include: false
+# The Pitfall below calls the naive proportion an understatement
+# ('a number that is too low') relative to the observed-outcome one.
+stopifnot(n_unobserved > 0, naive_pct < correct_pct)
 ```
 
 ::: {.callout-warning title='Pitfall'}
@@ -659,8 +670,9 @@ risk. The second is to *exclude* them, as the code does. The
 cohort then consists of participants who either converted within
 three years or were followed through the three-year visit. (A
 shorter threshold, such as 24 months, would readmit the problem.)
-The cost is the upward bias described above. The SAP names one
-option as primary and the other as a sensitivity analysis.
+The cost is the upward bias described above. This chapter's SAP
+names exclusion as primary and censoring as the sensitivity
+analysis.
 :::
 
 ### Exercises
@@ -722,7 +734,9 @@ round(risk, 1)
 # target, exclusion above it by less than naive falls below it, and
 # Kaplan-Meier's gap under half the smaller of the other two
 err <- abs(risk[c('naive', 'excluded', 'censored')] - risk[['target']])
-stopifnot(risk[['naive']] < risk[['target']],
+# 'far below it' (more than 5 percentage points below the target)
+stopifnot(risk[['target']] - risk[['naive']] > 5,
+          risk[['naive']] < risk[['target']],
           risk[['excluded']] > risk[['target']],
           err[['excluded']] < err[['naive']],
           err[['censored']] < 0.5 * min(err[c('naive', 'excluded')]))
@@ -825,6 +839,30 @@ ggplot(trajectory, aes(visit_month, mean, color = DX_bl)) +
   theme_minimal()
 ```
 
+```{r}
+#| label: adni-trajectories-guard
+#| include: false
+# The paragraph below: LMCI starts worse than EMCI in both panels,
+# APOE4 carriers worsen faster (larger rise from baseline to month
+# 48) within each diagnosis, all lines rise, and later visits
+# average over fewer participants.
+local({
+  rise <- trajectory |>
+    summarize(rise = mean[visit_month == 48] - mean[visit_month == 0],
+              start = mean[visit_month == 0],
+              fewer = n[visit_month == 48] < n[visit_month == 0],
+              .by = c(APOE4_any, DX_bl))
+  start_gap <- rise |>
+    summarize(gap = start[DX_bl == "LMCI"] - start[DX_bl == "EMCI"],
+              .by = APOE4_any)
+  carrier_gap <- rise |>
+    summarize(gap = rise[APOE4_any == "Any APOE4 allele"] -
+                rise[APOE4_any == "No APOE4 allele"], .by = DX_bl)
+  stopifnot(all(start_gap$gap > 0), all(carrier_gap$gap > 0),
+            all(rise$rise > 0), all(rise$fewer))
+})
+```
+
 LMCI participants start worse than EMCI participants, and within
 each, APOE4 carriers worsen faster. Both observations are expected
 from the literature (and here, from the generator). If the real
@@ -921,6 +959,22 @@ ggsave(out, p, width = 6, height = 4, dpi = 300)
 dim(png::readPNG(out))
 ```
 
+```{r}
+#| label: soln-24-3-guard
+#| include: false
+# 'The saved file is 1,800 by 1,200 pixels' and 'Converters' curves
+# rise more steeply' (larger rise from baseline to month 48).
+local({
+  rise <- by_outcome |>
+    summarize(rise = mean[visit_month == 48] - mean[visit_month == 0],
+              .by = converted_3y)
+  stopifnot(
+    identical(dim(png::readPNG(out))[1:2], c(1200L, 1800L)),
+    rise$rise[rise$converted_3y] > rise$rise[!rise$converted_3y]
+  )
+})
+```
+
 The saved file is 1,800 by 1,200 pixels, six by four inches at 300
 DPI. Converters' curves rise more steeply, as they must, because
 the outcome partly defines the trajectory. A plot stratified by an
@@ -963,7 +1017,7 @@ locked from what is exploratory.
 | Metrics | AUC with bootstrap 95% confidence interval (CI; 1,000 resamples); calibration plot with calibration slope and intercept, as TRIPOD+AI expects | Decision-curve analysis |
 | Threshold | Youden index on the training data, held fixed for evaluation; sensitivity, specificity, PPV, and NPV at that threshold | Alternative thresholds |
 | Subgroups | None | Performance by EMCI and LMCI |
-| Missing data | Complete case for predictors, with counts; dropout handled as in @sec-adni-cohort | Multiple imputation as a sensitivity analysis |
+| Missing data | Complete case for predictors, with counts; participants without an observed three-year outcome excluded (@sec-adni-cohort), with a censored time-to-event analysis as the sensitivity analysis | Multiple imputation as a sensitivity analysis |
 
 : Pre-specified versus exploratory elements of the ADNI SAP. PPV
 and NPV are the positive and negative predictive values.
@@ -972,6 +1026,22 @@ and NPV are the positive and negative predictive values.
 The primary finding is valid because it was not selected after
 looking at the data. Tag the SAP commit before the cohort is built
 (@sec-analysis-plan-tagging), so that the order is provable.
+
+```{r}
+#| label: adni-prompt-profile-guard
+#| include: false
+# The prompt below types an aggregate profile of the synthetic
+# cohort: 'LDELTOTAL missing in 4%', 'other predictors complete',
+# and 'dropout before three years in about 30% of participants'.
+local({
+  other <- setdiff(predictors, "LDELTOTAL")
+  stopifnot(
+    abs(mean(is.na(cohort$LDELTOTAL)) - 0.04) < 0.005,
+    !anyNA(cohort[other]),
+    abs(mean(!cohort$outcome_observed) - 0.30) < 0.025
+  )
+})
+```
 
 ::: {.callout-important title='LLM prompt'}
 Draft the SAP's missing-data section with a model, sending only an
@@ -1116,6 +1186,15 @@ round(c(
 ), 2)
 ```
 
+```{r}
+#| label: adni-auc-guard
+#| include: false
+# The research-question section says the synthetic model 'reaches
+# about 0.66, below that range' (the 0.75 to 0.80 called modest);
+# the AUC exists only from here on, so the guard sits here.
+stopifnot(abs(auc_test - 0.66) < 0.005, auc_test < 0.75)
+```
+
 The AUC is computed in its rank-sum form. That is, it is the
 probability that a randomly chosen converter has a higher
 predicted risk than a randomly chosen non-converter. The
@@ -1154,6 +1233,19 @@ ggplot(calibration, aes(predicted, observed)) +
   coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
   labs(x = 'Mean predicted risk', y = 'Observed proportion converted') +
   theme_minimal()
+```
+
+```{r}
+#| label: adni-calibration-guard
+#| include: false
+# The alt text: five points, the observed proportion rising overall
+# with predicted risk (top fifth above bottom fifth), and the second
+# point below the diagonal.
+stopifnot(
+  nrow(calibration) == 5,
+  calibration$observed[5] > calibration$observed[1],
+  calibration$observed[2] < calibration$predicted[2]
+)
 ```
 
 ::: {.callout-tip title='Verification'}
@@ -1203,10 +1295,27 @@ stopifnot(all(folds_per_rid$n == 1))
 table(early_visits$fold)
 ```
 
+```{r}
+#| label: soln-24-4-guard
+#| include: false
+# 'In participants, fold sizes differ by at most one. Here every
+# participant has both early visits, so the row counts are exactly
+# twice the participant counts'; 'Most participants' two visits'.
+local({
+  rows <- table(early_visits$fold)
+  people <- table(rid_fold$fold)
+  stopifnot(diff(range(people)) <= 1,
+            all(table(early_visits$RID) == 2),
+            identical(as.vector(rows), 2L * as.vector(people)))
+})
+```
+
 Folds are assigned to participants, then joined to visits, so a
-participant's rows stay together. Fold sizes in rows vary a
-little, because participants contribute different numbers of
-visits. In participants they differ by at most one. Suppose you
+participant's rows stay together. In participants, fold sizes
+differ by at most one. Here every participant has both early
+visits, so the row counts are exactly twice the participant
+counts; where participants contribute different numbers of
+visits, fold sizes in rows vary more. Suppose you
 assigned `sample(rep_len(1:10, nrow(early_visits)))` to rows
 instead. Most participants' two visits would then fall in
 different folds, and the `stopifnot()` would fail.
@@ -1391,6 +1500,18 @@ expect_equal(out$converted_by_3y, c(TRUE, FALSE, FALSE, FALSE, TRUE),
              info = 'participants 1 and 5 converted within the window')
 expect_equal(out$outcome_observed, c(TRUE, TRUE, FALSE, TRUE, TRUE),
              info = 'the early leaver without conversion is unobserved')
+```
+
+```{r}
+#| label: soln-24-5-guard
+#| include: false
+# The paragraph below reads the three expectations above as passed;
+# a failed tinytest expectation only prints, so stop the render here.
+stopifnot(
+  late_m36_day > 3 * 365.25,
+  identical(out$converted_by_3y, c(TRUE, FALSE, FALSE, FALSE, TRUE)),
+  identical(out$outcome_observed, c(TRUE, TRUE, FALSE, TRUE, TRUE))
+)
 ```
 
 Participant 1 shows that an early converter who left stays in as a

@@ -31,6 +31,15 @@ survives. These decisions are made before any model and are rarely
 questioned afterward. This chapter makes them in code, where a
 reader can see them and count what each one did.
 
+```{r}
+#| label: wrangling-opening-guard
+#| include: false
+# The sentences 'five hospitals' and 'That site difference is large
+# enough' depend on this; stop the render if it changes.
+stopifnot(nrow(opening_sbp) == 5,
+          opening_others[1] - opening_d > 5)
+```
+
 ::: {.bookepigraph}
 ```{=latex}
 \begin{flushright}\small
@@ -147,6 +156,18 @@ The summary has two problems before it has any results: fifteen
 spellings of five sites, and a Site D mean several points below
 the rest. Neither raised a message.
 
+```{r}
+#| label: wrangle-default-read-guard
+#| include: false
+# The sentence 'fifteen spellings of five sites, and a Site D mean
+# several points below the rest' depends on this.
+stopifnot(
+  n_distinct(crf_default$site) == 15,
+  n_distinct(str_to_title(str_squish(crf_default$site))) == 5,
+  opening_others[1] - opening_d >= 3
+)
+```
+
 ### Read everything as text first
 
 A first read for discovery keeps every value as text. It also
@@ -180,6 +201,25 @@ Each site uses one convention: an empty field at A and C, the
 string `NA` at B and E, and `-99` at D. Reading as text is Habit 7
 in practice: nothing is converted until you have decided what each
 value means.
+
+```{r}
+#| label: wrangle-missing-codes-guard
+#| include: false
+# The sentence 'Each site uses one convention: an empty field at A
+# and C, the string NA at B and E, and -99 at D' depends on this.
+codes_by_site <- crf_raw |>
+  mutate(site = str_to_title(str_squish(site))) |>
+  pivot_longer(c(ef_pct, sbp_discharge, weight_kg),
+               names_to = 'variable', values_to = 'value') |>
+  filter(value %in% c('', 'NA', '-99')) |>
+  distinct(site, value) |>
+  arrange(site)
+stopifnot(
+  !anyDuplicated(codes_by_site$site),
+  identical(codes_by_site$site, paste('Site', LETTERS[1:5])),
+  identical(codes_by_site$value, c('', 'NA', '', '-99', 'NA'))
+)
+```
 
 ::: {.callout-warning title='Pitfall'}
 **A missing-value code that parses as a number becomes data.**
@@ -268,6 +308,15 @@ crf_labeled <- crf_raw |>
 crf_labeled |> count(site)
 ```
 
+```{r}
+#| label: wrangle-labels-guard
+#| include: false
+# The sentence 'Site E's system dropped the leading zeros' depends
+# on this: every short identifier is at Site E.
+stopifnot(all(crf_labeled$site[nchar(crf_raw$patient_id) < 4] ==
+                'Site E'))
+```
+
 This export's header is already in `snake_case`. Most are not, and
 `janitor::clean_names()` is the one-line fix for headers such as
 `Patient ID` or `SBP at Baseline (mmHg)`.
@@ -299,6 +348,16 @@ The cross-tabulation is the verification: every raw code appears
 once, beside the value it became, and a reader can check each row
 against the site's codebook.
 
+```{r}
+#| label: wrangle-sex-guard
+#| include: false
+# The sentence 'Four sites write a letter or a word; Site D writes a
+# number' depends on this.
+numeric_sex <- grepl('^[0-9]+$', crf_sex$sex_raw)
+stopifnot(all(numeric_sex == (crf_sex$site == 'Site D')),
+          n_distinct(crf_sex$site[!numeric_sex]) == 4)
+```
+
 ::: {.callout-warning title='Pitfall'}
 **A numeric sex code recoded from memory produces no `NA` and no
 warning.** Site D's codebook says 1 is male and 2 is female, the
@@ -314,6 +373,20 @@ column until the cross-tabulation has been checked.
 
 The five sites write dates in four formats. Because each site is
 internally consistent, the safe parse is per site:
+
+```{r}
+#| label: wrangle-date-formats-guard
+#| include: false
+# The sentence 'The five sites write dates in four formats', each
+# site internally consistent, depends on this.
+date_shapes <- crf_sex |>
+  mutate(shape = gsub('[A-Z]', 'A', gsub('[0-9]', '9',
+                                         discharge_date))) |>
+  distinct(site, shape)
+stopifnot(!anyDuplicated(date_shapes$site),
+          n_distinct(date_shapes$site) == 5,
+          n_distinct(date_shapes$shape) == 4)
+```
 
 ```{r}
 #| label: wrangle-dates
@@ -350,6 +423,15 @@ are wrong: Site D's `r crf_raw$discharge_date[lazy_wrong[1]]`
 becomes `r format(lazy_dates[lazy_wrong[1]])`. @sec-types takes up
 why ambiguous formats misparse and how to detect it.
 
+```{r}
+#| label: wrangle-dates-lazy-guard
+#| include: false
+# The sentence 'it returns a date for every row, and N of them are
+# wrong: Site D's ...' depends on this.
+stopifnot(!anyNA(lazy_dates), length(lazy_wrong) > 0,
+          crf_dates$site[lazy_wrong[1]] == 'Site D')
+```
+
 ### Numbers: name the codes, then check the range
 
 ```{r}
@@ -373,6 +455,18 @@ exclude values. In that case 'removed implausible values' is not a
 documented rule. A documented rule reads 'removed SBP above 250 or
 below 50', with the number and percentage of patients computed by
 the script beside it.
+
+```{r}
+#| label: wrangle-numbers-guard
+#| include: false
+# The sentence 'Site D's mean now sits with the others' depends on
+# this: within 2 mmHg of the other sites' range.
+clean_sbp <- crf_clean |>
+  summarize(m = mean(sbp_discharge, na.rm = TRUE), .by = site)
+clean_d <- clean_sbp$m[clean_sbp$site == 'Site D']
+clean_others <- range(clean_sbp$m[clean_sbp$site != 'Site D'])
+stopifnot(clean_d > clean_others[1] - 2, clean_d < clean_others[2] + 2)
+```
 
 ::: {.callout-tip title='Verification'}
 The running study ships the clean tables the export was written
@@ -424,6 +518,16 @@ Every Site D patient disagrees, and nothing else in the script
 notices. There is no `NA`, so the `stopifnot()` passes. Only the
 cross-tabulation read against the codebook catches it. That is why
 the codebook, not memory, is the source of the mapping.
+
+```{r}
+#| label: soln-13-2-guard
+#| include: false
+# The sentences 'Every Site D patient disagrees, and nothing else'
+# and 'There is no NA' depend on this.
+disagree <- reversed$sex != demographics$sex[key]
+stopifnot(!anyNA(reversed$sex),
+          all(disagree == (reversed$site == 'Site D')))
+```
 :::
 
 ::: {.callout-note collapse='true' title='Solution'}
@@ -441,6 +545,16 @@ crf_dates |> filter(differs) |> count(site)
 Changing the order of the formats does not help: every date parses,
 none is `NA`, and the same Site D dates land on the wrong day.
 A parser that always returns a date cannot tell you it guessed.
+
+```{r}
+#| label: soln-13-3-guard
+#| include: false
+# The sentence 'every date parses, none is NA, and the same Site D
+# dates land on the wrong day' depends on this.
+stopifnot(!anyNA(other_order),
+          identical(which(differs), lazy_wrong),
+          all(crf_dates$site[differs] == 'Site D'))
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -523,6 +637,23 @@ nobody measured. Set the pair aside as a data query, and let the
 patient's potassium be missing until the site answers:
 
 ```{r}
+#| label: wrangle-pivot-duplicates-guard
+#| include: false
+# The sentences 'two patient-test pairs have two values each', 'One
+# is an exact duplicate' and 'The other is a potassium re-run with a
+# different value' depend on this.
+dup_rows <- discharge_labs |>
+  semi_join(dup_keys, by = c('patient_id', 'test_code'))
+dup_distinct <- dup_rows |> distinct()
+rerun <- dup_distinct |>
+  filter(n() > 1, .by = c(patient_id, test_code))
+stopifnot(nrow(dup_keys) == 2, all(dup_keys$n == 2),
+          nrow(dup_rows) - nrow(dup_distinct) == 1,
+          nrow(rerun) == 2, all(rerun$test_code == 'K'),
+          n_distinct(rerun$value) == 2)
+```
+
+```{r}
 #| label: wrangle-pivot-resolve
 labs_distinct <- discharge_labs |> distinct()
 lab_queries <- labs_distinct |>
@@ -541,6 +672,15 @@ The wide table has `r format(nrow(discharge_wide), big.mark = ",")` rows for
 `r format(nrow(crf_clean), big.mark = ",")` randomized patients.
 The extra one is an orphan lab record that @sec-joins catches with
 an anti-join.
+
+```{r}
+#| label: wrangle-pivot-resolve-guard
+#| include: false
+# The sentence 'The extra one is an orphan lab record' depends on
+# this.
+stopifnot(nrow(discharge_wide) == nrow(crf_clean) + 1,
+          sum(!discharge_wide$patient_id %in% crf_clean$patient_id) == 1)
+```
 
 ### The operation decides the shape
 
@@ -631,6 +771,15 @@ wrong. The one patient with a missing potassium is the queried
 re-run. `na.rm = TRUE` leaves that patient out of the counts. The
 `potassium_missing` column makes the omission visible rather than
 silent.
+
+```{r}
+#| label: soln-13-4-guard
+#| include: false
+# The sentence 'The one patient with a missing potassium is the
+# queried re-run' depends on this.
+stopifnot(identical(discharge_wide$patient_id[is.na(discharge_wide$K)],
+                    unique(lab_queries$patient_id)))
+```
 :::
 
 ## Worked example: from CRF export to derived baseline {#sec-wrangling-worked}

@@ -33,6 +33,25 @@ about a file that is not quite the one on your screen. This
 chapter teaches the working subset of the shell. It also teaches
 the habit of looking at the bytes before you trust a count.
 
+```{r}
+#| label: shell-opening-guard
+#| include: false
+# The opening's typed counts (both greps answer 0; the true answers
+# are 1 and the empty-weight count), 'which two of the sites record
+# as an empty last field', and 'every line ends in a carriage return'
+# depend on this; stop the render if they change.
+guard_raw_lines <- strsplit(rawToChar(crf_bytes), "\n",
+                            fixed = TRUE)[[1]]
+guard_empty_sites <- unique(tolower(trimws(
+  crf_site[endsWith(crf_lines[-1], ",")])))
+stopifnot(sum(startsWith(guard_raw_lines, "patient_id")) == 0,
+          sum(endsWith(guard_raw_lines, ",")) == 0,
+          sum(startsWith(crf_lines, "patient_id")) == 1,
+          n_empty_weight > 0,
+          length(guard_empty_sites) == 2,
+          n_cr == crf_rows + 1)
+```
+
 ::: {.bookepigraph}
 ```{=latex}
 \begin{flushright}\small
@@ -245,6 +264,26 @@ counts newline characters. The second count, which skips the
 header, is therefore the number of data rows if no quoted field
 contains a line break.
 
+```{r}
+#| label: shell-head-guard
+#| include: false
+# The sentences 'The header names eight columns' and the two data
+# rows' conventions ('Female' with dashed dates; 'F' with eight-digit
+# dates and the identifier's leading zeros gone) depend on this; stop
+# the render if they change.
+guard_head <- strsplit(crf_lines[1:3], ",", fixed = TRUE)
+stopifnot(length(guard_head[[1]]) == 8,
+          guard_head[[2]][3] == "Female",
+          all(grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                    guard_head[[2]][4:5])),
+          guard_head[[3]][3] == "F",
+          all(grepl("^[0-9]{8}$", guard_head[[3]][4:5])),
+          !startsWith(guard_head[[3]][1], "0"),
+          nchar(guard_head[[3]][1]) < 4,
+          tolower(trimws(guard_head[[2]][2])) !=
+            tolower(trimws(guard_head[[3]][2])))
+```
+
 ### The invisible bytes
 
 The two questions from the opening, asked as typed:
@@ -291,6 +330,17 @@ in a comma, because every line ends in `\r`.[^file-cmd]
     Docker images often lack `file` altogether, while `od` and
     `cat` are always present.
 
+```{r}
+#| label: shell-bytes-guard
+#| include: false
+# The sentences '... carriage returns in ... lines', 'No line begins
+# with patient_id', and 'No line ends in a comma' depend on this; stop
+# the render if they change.
+stopifnot(n_cr == crf_rows + 1,
+          sum(startsWith(guard_raw_lines, "patient_id")) == 0,
+          sum(endsWith(guard_raw_lines, ",")) == 0)
+```
+
 `readr` strips the BOM and accepts either line ending, so R is not
 fooled by this file. The verification below is the one to run on
 every count you take at the shell.
@@ -320,6 +370,14 @@ The counts agree, and `readr` has removed the BOM from the first
 column's name. When they disagree, either a quoted field holds a
 line break or the last line has no final newline. Find out which
 before you trust either number.
+
+```{r}
+#| label: shell-verify-rows-guard
+#| include: false
+# The sentence '`readr` has removed the BOM from the first column's
+# name' depends on this; stop the render if it changes.
+stopifnot(identical(names(crf)[1], "patient_id"))
+```
 :::
 
 ### Copying, moving, and deleting
@@ -390,6 +448,25 @@ names. `head -c 16 visits.csv | od -c` begins with `"` rather than
 lines ending in `$` with no `^M` (no carriage returns, as the zero
 count above confirms). Of the HF-HOME files, only the CRF export
 carries either.
+
+```{r}
+#| label: soln-04b-2-guard
+#| include: false
+# The sentences 'begins with " rather than 357 273 277', 'no carriage
+# returns', and 'only the CRF export carries either' depend on this;
+# stop the render if they change.
+guard_bom_or_cr <- vapply(
+  list.files(hf_dir, pattern = "[.]csv$", full.names = TRUE),
+  \(p) {
+    b <- readBin(p, "raw", file.size(p))
+    identical(b[1:3], as.raw(c(0xef, 0xbb, 0xbf))) ||
+      any(b == as.raw(0x0d))
+  }, logical(1))
+stopifnot(visits_bytes[1] == as.raw(0x22),
+          sum(visits_bytes == as.raw(0x0d)) == 0,
+          identical(basename(names(guard_bom_or_cr)[guard_bom_or_cr]),
+                    "crf_export.csv"))
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -485,6 +562,27 @@ read_csv(file.path(hf_dir, "labs.csv"), show_col_types = FALSE) |>
 ```
 
 The counts should match the shell's line for line.
+
+```{r}
+#| label: shell-verify-labs-guard
+#| include: false
+# The sentence 'The counts should match the shell's line for line'
+# depends on this; stop the render if the shell pipeline and dplyr
+# disagree.
+guard_shell_labs <- system2("bash", c("-c", shQuote(paste(
+  "tail -n +2 ../data/raw_data/hfhome/labs.csv | cut -d, -f3 |",
+  "sort | uniq -c | sort -rn"
+))), stdout = TRUE)
+guard_r_labs <- read_csv(file.path(hf_dir, "labs.csv"),
+                         show_col_types = FALSE) |>
+  count(test_code, sort = TRUE)
+guard_shell_n <- as.integer(sub("^ *([0-9]+) .*$", "\\1",
+                                guard_shell_labs))
+guard_shell_code <- gsub("\"", "", sub("^ *[0-9]+ ", "",
+                                        guard_shell_labs))
+stopifnot(identical(guard_shell_code, guard_r_labs$test_code),
+          identical(guard_shell_n, guard_r_labs$n))
+```
 :::
 
 ### Repairing line endings without touching the raw file
@@ -504,6 +602,17 @@ The first count is the opening's `r n_empty_weight`, and the second
 confirms that the header is not among them. To keep the repaired
 version, redirect it to a file outside the raw-data directory, as
 the Pitfall above requires.
+
+```{r}
+#| label: shell-crlf-fix-guard
+#| include: false
+# The sentence 'The first count is the opening's ..., and the second
+# confirms that the header is not among them' depends on this: with
+# the carriage returns removed, the lines ending in a comma are the
+# data rows with an empty weight. Stop the render if it changes.
+stopifnot(sum(endsWith(crf_lines, ",")) == n_empty_weight,
+          !endsWith(crf_lines[1], ","))
+```
 
 ::: {.callout-important title='LLM prompt'}
 A model writes shell pipelines fluently. Its errors tend to be in
@@ -566,6 +675,17 @@ a trailing space visible as a space before the `$`. `readr` trims
 the spaces by default, so a count after `read_csv()` finds fewer
 spellings than the shell does. The shell is reporting what the
 file contains.
+
+```{r}
+#| label: soln-04b-3-guard
+#| include: false
+# The sentences 'Each site's label arrives in several spellings' and
+# 'a count after read_csv() finds fewer spellings than the shell does'
+# depend on this; stop the render if they change.
+guard_spellings <- table(tolower(trimws(unique(crf_site))))
+stopifnot(all(guard_spellings > 1),
+          length(unique(crf$site)) < n_site_raw)
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -600,6 +720,21 @@ type. The second lists the CSV files larger than 500 kibibytes.
 `find` prints in directory order, which differs between systems,
 so the `sort` makes the output stable. The same two commands
 search a project's code (display-only):
+
+```{r}
+#| label: shell-grep-find-guard
+#| include: false
+# The sentence 'patient 2433, who appears in no other file' depends on
+# this; stop the render if it changes.
+guard_others <- setdiff(list.files(hf_dir, pattern = "[.]csv$"),
+                        "labs.csv")
+guard_has_2433 <- vapply(guard_others, \(f) {
+  ids <- read_csv(file.path(hf_dir, f),
+                  col_types = cols(.default = col_character()))
+  "2433" %in% ids$patient_id
+}, logical(1))
+stopifnot(!any(guard_has_2433))
+```
 
 ```bash
 # every line that mentions the CRF export, with line numbers
@@ -641,6 +776,17 @@ The anchor `^` matters: without it, `grep -c '"2433"'` would also
 count any line in which `"2433"` appeared in another field. Here
 the identifier is the first field, so anchoring to the start of
 the line is exact.
+
+```{r}
+#| label: soln-04b-4-guard
+#| include: false
+# The sentence 'anchoring to the start of the line is exact' depends
+# on this; stop the render if the anchored line count and the parsed
+# count disagree.
+guard_labs_lines <- readLines(file.path(hf_dir, "labs.csv"))
+stopifnot(sum(startsWith(guard_labs_lines, "\"2433\"")) ==
+            sum(labs_raw$patient_id == "2433"))
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -653,6 +799,16 @@ Is it the number of patients from Site E?
 closer, but it would also match the string in any other field.
 The reliable count normalizes the one column first, as in
 Exercise 3, or is done in R after the same normalization.
+
+```{r}
+#| label: shell-site-e-guard
+#| include: false
+# The sentence 'the export also spells the site in other cases, which
+# this pattern misses' depends on this; stop the render if it
+# changes.
+stopifnot(any(tolower(trimws(crf_site)) == "site e" &
+                !grepl("Site E", crf_site, fixed = TRUE)))
+```
 :::
 
 ## Worked example: a script that checks the raw files {#sec-shell-worked}
@@ -741,6 +897,16 @@ script_rows[script_rows$bom == "yes" | script_rows$crlf == "yes", ]
 
 The assertion passes, and only the CRF export carries a BOM or
 carriage returns.
+
+```{r}
+#| label: shell-verify-script-guard
+#| include: false
+# The sentence 'only the CRF export carries a BOM or carriage returns'
+# depends on this; stop the render if it changes.
+stopifnot(identical(script_rows$file[script_rows$bom == "yes" |
+                                       script_rows$crlf == "yes"],
+                    "crf_export.csv"))
+```
 :::
 
 ::: {.callout-important title='LLM prompt'}
@@ -802,6 +968,18 @@ vapply(csvs, \(p) ncol(read_csv(p, n_max = 0,
 
 `demographics.csv` has the most, because it carries the
 identifiers that the de-identification chapter removes.
+
+```{r}
+#| label: soln-04b-5-guard
+#| include: false
+# The sentence '`demographics.csv` has the most' depends on this; stop
+# the render if it changes.
+guard_ncols <- vapply(csvs, \(p) ncol(read_csv(p, n_max = 0,
+                                              show_col_types = FALSE)),
+                      integer(1))
+stopifnot(identical(basename(csvs[guard_ncols == max(guard_ncols)]),
+                    "demographics.csv"))
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}

@@ -736,6 +736,20 @@ linked by `patient_id` to every other file. Their de-identified
 versions belong under controlled access; the raw files never
 leave the institution.
 
+```{r}
+#| label: soln-25c-3-guard
+#| include: false
+# 'the release top-codes them at 90' and '`labs.csv` and
+# `medications.csv` carry no identifier column ... linked by
+# `patient_id`' depend on this.
+no_id <- manifest |> filter(file %in% c("labs.csv", "medications.csv"))
+stopifnot(nrow(no_id) == 2,
+          all(no_id$identifier_columns == ""),
+          all(vapply(no_id$path, \(p) "patient_id" %in%
+                       names(read_text(p)), logical(1))),
+          max(released_ages, na.rm = TRUE) == 90)
+```
+
 The release here is a stand-in that drops the listed columns and
 top-codes age. The release of @sec-deident-worked does more: it
 replaces the sequential `patient_id`, which carries enrollment

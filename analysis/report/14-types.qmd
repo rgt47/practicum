@@ -20,6 +20,20 @@ opening_mg <- case_when(
 opening_naive <- as.numeric(str_extract(opening_meds$med_text, "\\d+"))
 opening_n <- sum(!is.na(opening_mg))
 opening_wrong <- sum(opening_naive != opening_mg, na.rm = TRUE)
+# The paragraph below says the first-number parse turns
+# 'Nitroglycerin 0.4 mg' into 0 mg and 'digoxin 125 mcg' into 125 mg;
+# stop the render if either example stops behaving that way.
+local({
+  nitro <- str_detect(opening_meds$med_text,
+                      regex("nitroglycerin 0\\.4 mg", ignore_case = TRUE))
+  digoxin <- str_detect(opening_meds$med_text,
+                        regex("digoxin 125 mcg", ignore_case = TRUE))
+  stopifnot(any(nitro), any(digoxin),
+            all(opening_naive[nitro] == 0),
+            all(opening_mg[nitro] == 0.4),
+            all(opening_naive[digoxin] == 125),
+            all(opening_mg[digoxin] == 0.125))
+})
 ```
 
 Problems with numeric columns are usually easy to see. A value
@@ -182,6 +196,25 @@ levels(crf_typed$sex)
 crf_typed |> count(site, raw = crf_raw$sex, sex)
 ```
 
+```{r}
+#| label: types-sex-guard
+#| include: false
+# The opening of this section says sex is coded F/M at two sites,
+# Female/Male at one, f/m at another, and 2/1 at Site D.
+local({
+  codes <- crf_raw |>
+    distinct(site, sex) |>
+    summarize(codes = paste(sort(sex), collapse = "/"), .by = site)
+  by_code <- table(codes$codes)
+  stopifnot(
+    nrow(codes) == 5,
+    by_code[["F/M"]] == 2, by_code[["Female/Male"]] == 1,
+    by_code[["f/m"]] == 1,
+    codes$codes[codes$site == "Site D"] == "1/2"
+  )
+})
+```
+
 The collapsed levels come out in the order of the raw codes they
 absorbed, so `fct_relevel()` states the order you want. More
 important, `fct_collapse()` keeps any code you did not list as a
@@ -233,6 +266,14 @@ stopifnot(!anyNA(crf_typed$site))
 fct_count(crf_typed$site)
 ```
 
+```{r}
+#| label: types-site-guard
+#| include: false
+# 'The site labels arrive in fifteen spellings of five sites'.
+stopifnot(nlevels(factor(crf_raw$site_raw)) == 15,
+          nlevels(crf_typed$site) == 5)
+```
+
 Declared levels also fix the order of every table and figure. Use
 `fct_infreq()` or `fct_reorder()` when the order should follow the
 data, as in a bar chart sorted by count; keep the protocol's order
@@ -265,6 +306,14 @@ fit_declared <- glm(event_30d ~ arm, family = binomial,
                       arm, levels = c("Usual care", "Home health"))))
 coef(fit_default)[2]
 coef(fit_declared)[2]
+```
+
+```{r}
+#| label: types-reference-guard
+#| include: false
+# 'The two coefficients have the same size and opposite signs'.
+stopifnot(isTRUE(all.equal(unname(coef(fit_default)[2]),
+                           -unname(coef(fit_declared)[2]))))
 ```
 
 The two coefficients have the same size and opposite signs. Neither
@@ -319,6 +368,20 @@ as.numeric(site_number)
 as.numeric(as.character(site_number))
 ```
 
+```{r}
+#| label: types-factor-join-guard
+#| include: false
+# The paragraph and Pitfall below: the joined key has the union of
+# both level sets, 'Site B' is code 2 in one table and 1 in the
+# other, and the factor 10, 2, 3 becomes 1, 2, 3.
+stopifnot(
+  setequal(levels(joined$site), c("Site A", "Site B", "Site C")),
+  as.integer(a$site[a$site == "Site B"]) == 2,
+  as.integer(b$site[b$site == "Site B"]) == 1,
+  identical(as.numeric(site_number), c(1, 2, 3))
+)
+```
+
 The joined key acquires the union of both level sets, in an order
 neither table chose, and `Site B` is code 2 in one table and code 1
 in the other.
@@ -353,6 +416,18 @@ sum(is.na(squished$site_f))
 squished |>
   filter(is.na(site_f)) |>
   count(spelling = str_squish(site_raw))
+```
+
+```{r}
+#| label: soln-14-1-guard
+#| include: false
+# 'Every upper- and lower-case variant is refused': every refused
+# spelling is a case variant of a protocol level.
+local({
+  refused <- unique(str_squish(squished$site_raw[is.na(squished$site_f)]))
+  stopifnot(length(refused) > 0,
+            all(str_to_title(refused) %in% site_levels))
+})
 ```
 
 Every upper- and lower-case variant is refused. That is the point
@@ -436,6 +511,21 @@ c(
                               regex("furosemide|lasix",
                                     ignore_case = TRUE)))
 )
+```
+
+```{r}
+#| label: types-detect-guard
+#| include: false
+# 'The obvious pattern undercounts twice': each count is larger
+# than the one before it.
+local({
+  n_case <- sum(str_detect(meds$med_text, "furosemide"))
+  n_ignore <- sum(str_detect(meds$med_text,
+                             regex("furosemide", ignore_case = TRUE)))
+  n_brand <- sum(str_detect(meds$med_text,
+                            regex("furosemide|lasix", ignore_case = TRUE)))
+  stopifnot(n_case < n_ignore, n_ignore < n_brand)
+})
 ```
 
 Each count is a plausible number of prescriptions, and only the
@@ -619,6 +709,19 @@ randomization |>
   mutate(share = n / sum(n), .by = arm)
 ```
 
+```{r}
+#| label: soln-14-3-guard
+#| include: false
+# 'The shares in the two arms are within a few percentage points of
+# each other' (read as: under 5 points).
+local({
+  share <- randomization |>
+    mutate(on_sglt2 = patient_id %in% sglt2_patients$patient_id) |>
+    summarize(share = mean(on_sglt2), .by = arm)
+  stopifnot(diff(range(share$share)) < 0.05)
+})
+```
+
 `distinct()` comes first because a patient could hold two SGLT2
 prescriptions. Without it the join would be one-to-many, and the
 declared relationship would refuse it. The shares in the two arms
@@ -651,6 +754,27 @@ meds |>
   count(med_text)
 ```
 
+```{r}
+#| label: soln-14-4-guard
+#| include: false
+# 'Every twice daily prescription is halved, including the Lasix 40
+# mg twice daily rows, whose daily furosemide dose drops from 80 mg
+# to 40 mg. No value is NA'.
+local({
+  twice <- meds$freq_code == "twice daily"
+  changed <- !is.na(meds$per_day) & wrong_order != meds$per_day
+  lasix <- meds$med_text == "Lasix 40 mg twice daily"
+  stopifnot(
+    identical(which(changed), which(twice)),
+    all(wrong_order[twice] == meds$per_day[twice] / 2),
+    any(lasix),
+    all(meds$dose_mg[lasix] * meds$per_day[lasix] == 80),
+    all(meds$dose_mg[lasix] * wrong_order[lasix] == 40),
+    identical(is.na(wrong_order), is.na(meds$per_day))
+  )
+})
+```
+
 Every `twice daily` prescription is halved, including the `Lasix
 40 mg twice daily` rows, whose daily furosemide dose drops from 80
 mg to 40 mg. No value is `NA`, and no assertion on types fails.
@@ -671,6 +795,24 @@ meds |>
   filter(str_detect(med_text, regex("olol|coreg|toprol",
                                     ignore_case = TRUE))) |>
   count(med_text, flagged = str_detect(med_text, "olol"))
+```
+
+```{r}
+#| label: types-olol-guard
+#| include: false
+# 'The flag counts metoprolol written generically. It misses ...
+# Coreg and Toprol XL'.
+local({
+  bb <- unique(meds$med_text[str_detect(
+    meds$med_text, regex("olol|coreg|toprol", ignore_case = TRUE))])
+  flagged <- str_detect(bb, "olol")
+  stopifnot(
+    all(str_detect(bb[flagged], regex("metoprolol", ignore_case = TRUE))),
+    !any(flagged[str_detect(bb, regex("\\bcoreg|\\btoprol",
+                                      ignore_case = TRUE))]),
+    any(str_detect(bb, "Coreg")), any(str_detect(bb, "Toprol XL"))
+  )
+})
 ```
 
 The flag counts metoprolol written generically. It misses
@@ -730,6 +872,21 @@ misread <- dates |>
 misread
 ```
 
+```{r}
+#| label: types-dates-guard
+#| include: false
+# 'The single call parses every value and returns no NA. Every
+# disagreement is at Site D', 'catches only' some of them, and
+# '03-FEB-2024' read as month 03, day 20, year 24.
+local({
+  wrong_sites <- unique(dates$site[dates$by_site != dates$one_call])
+  feb_3 <- unique(dates$one_call[dates$discharge_raw == "03-FEB-2024"])
+  stopifnot(!anyNA(dates$one_call), identical(wrong_sites, "Site D"),
+            misread$in_period > 0, misread$in_period < misread$n,
+            identical(feb_3, as.Date("2024-03-20")))
+})
+```
+
 The single call parses every value and returns no `NA`. Every
 disagreement is at Site D. The rows shown are consistent with
 `03-FEB-2024` being read as month 03. That is, `FEB` is skipped,
@@ -751,6 +908,20 @@ of one value depends on the order you list and on its neighbors:
 parse_date_time("03/04/2026", orders = c("mdy", "dmy"))
 parse_date_time("03/04/2026", orders = c("dmy", "mdy"))
 parse_date_time(c("03/04/2026", "25/04/2026"), orders = c("mdy", "dmy"))
+```
+
+```{r}
+#| label: types-ambiguous-guard
+#| include: false
+# 'Alone, with mdy listed first, the value is March 4. Beside a value
+# that only dmy can read, the same value becomes April 3.'
+stopifnot(
+  as_date(parse_date_time("03/04/2026", orders = c("mdy", "dmy"))) ==
+    as.Date("2026-03-04"),
+  as_date(parse_date_time(c("03/04/2026", "25/04/2026"),
+                          orders = c("mdy", "dmy")))[1] ==
+    as.Date("2026-04-03")
+)
 ```
 
 Alone, with `mdy` listed first, the value is March 4. Beside a value
@@ -824,6 +995,16 @@ as.Date(45405, origin = "1899-12-30")
 janitor::excel_numeric_to_date(45405)
 ```
 
+```{r}
+#| label: types-excel-date-guard
+#| include: false
+# 'as.Date(45405) is a valid date seventy years from now' (read as:
+# about seventy years after the date Excel meant).
+stopifnot(abs(as.numeric(as.Date(45405) -
+                           as.Date(45405, origin = "1899-12-30")) /
+                365.25 - 70) < 1)
+```
+
 `as.Date(45405)` is a valid date seventy years from now, and nothing
 about it is `NA`.[^excel-origin] Treat any column whose name says
 date and whose values are numbers as a bug until shown otherwise.
@@ -854,6 +1035,17 @@ with_tz(t, "UTC")
 force_tz(t, "UTC")
 ```
 
+```{r}
+#| label: types-timezone-guard
+#| include: false
+# '`with_tz()` changes the displayed zone without changing the
+# instant ... here seven hours'.
+stopifnot(
+  with_tz(t, "UTC") == t,
+  abs(as.numeric(difftime(force_tz(t, "UTC"), t, units = "hours"))) == 7
+)
+```
+
 `with_tz()` changes the displayed zone without changing the
 instant. `force_tz()` changes the instant, by declaring that the
 clock reading was always in the new zone. Confusing them shifts
@@ -869,6 +1061,17 @@ start <- ymd_hms("2026-03-07 12:00:00", tz = "America/Los_Angeles")
 start + days(1)
 start + hours(24)
 start + dhours(24)
+```
+
+```{r}
+#| label: types-dst-guard
+#| include: false
+# 'the result is noon on March 8 ... Its result is 1:00 p.m.'
+stopifnot(
+  format(start + days(1), "%Y-%m-%d %H:%M") == "2026-03-08 12:00",
+  format(start + hours(24), "%Y-%m-%d %H:%M") == "2026-03-08 12:00",
+  format(start + dhours(24), "%Y-%m-%d %H:%M") == "2026-03-08 13:00"
+)
 ```
 
 `days(1)` and `hours(24)` are both *periods*. They advance the
@@ -911,6 +1114,16 @@ dob_wrong <- dob |>
   summarize(wrong = n(), after_discharge = sum(one_call > discharge),
             .by = site)
 dob_wrong
+```
+
+```{r}
+#| label: soln-14-5a-guard
+#| include: false
+# 'The single call misreads only Site D's dates of birth', with some
+# misreads after discharge and some not.
+stopifnot(nrow(dob_wrong) == 1, dob_wrong$site == "Site D",
+          dob_wrong$after_discharge > 0,
+          dob_wrong$after_discharge < dob_wrong$wrong)
 ```
 
 The per-site parse agrees with the answer key for every patient. The
@@ -1126,6 +1339,14 @@ stopifnot(nrow(with_k) == nrow(patients))
 with_k |>
   summarize(n = n(), missing_k = sum(is.na(k_discharge)),
             median_k = median(k_discharge, na.rm = TRUE), .by = on_k)
+```
+
+```{r}
+#| label: soln-14-8-guard
+#| include: false
+# 'That patient's potassium is therefore missing rather than
+# invented, and the missing_k column shows it.'
+stopifnot(sum(is.na(with_k$k_discharge)) == 1)
 ```
 
 `distinct()` removes the exact duplicate. The `n() == 1` filter

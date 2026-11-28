@@ -28,6 +28,20 @@ for (i in seq_along(opening_labels)) {
 }
 opening_n_sites <- length(unique(opening_rand$site))
 opening_n_kept <- length(opening_for)
+# The opening paragraph says the slide shows one number where there
+# should be five, that four sites print nothing, that the canonical
+# labels are exactly 'Site A' to 'Site E', and that four copied
+# labels differ only in casing and whitespace.
+local({
+  canonical <- paste("Site", LETTERS[1:5])
+  mismatched <- setdiff(opening_labels, canonical)
+  stopifnot(
+    opening_n_kept == 1, opening_n_sites == 5,
+    setequal(unique(opening_rand$site), canonical),
+    length(mismatched) == 4,
+    all(tolower(trimws(mismatched)) %in% tolower(canonical))
+  )
+})
 ```
 
 To illustrate the problem, consider a teammate who asks for the
@@ -408,6 +422,13 @@ c(all_arms = rate_all_arms("Site A"),
   usual_care_only = rate_usual_care("Site A"))
 ```
 
+```{r}
+#| label: functions-scoping-factory-guard
+#| include: false
+# '`rate_all_arms()` and `rate_usual_care()` disagree about Site A'.
+stopifnot(rate_all_arms("Site A") != rate_usual_care("Site A"))
+```
+
 Each call to `make_rate_fn()` creates a fresh execution environment
 that holds its own `data`. The function it returns carries that
 environment with it, wherever it is called from next. For this
@@ -423,6 +444,18 @@ hf_events_full <- hf_events
 hf_events <- filter(hf_events, FALSE)   # pretend it got emptied
 rate_all_arms("Site A")                 # unaffected
 hf_events <- hf_events_full             # later chunks need the data
+```
+
+```{r}
+#| label: functions-scoping-frozen-guard
+#| include: false
+# '`rate_all_arms()` still reports the original rate', computed here
+# independently of the closure.
+local({
+  site_a <- hf_events_full[hf_events_full$site == "Site A", ]
+  stopifnot(isTRUE(all.equal(rate_all_arms("Site A"),
+                             mean(site_a$event_30d, na.rm = TRUE))))
+})
 ```
 
 `rate_all_arms()` still reports the original rate. Reassigning
@@ -551,7 +584,12 @@ sapply_result <- sapply(site_labels, site_event_rate, data = hf_events)
 stopifnot(is.list(sapply_result),
           length(sapply_result) == length(site_labels),
           sum(vapply(sapply_result, is.null, logical(1))) == 4,
-          length(for_result) < length(site_labels))
+          length(for_result) < length(site_labels),
+          # the Check below: 'a list of length 1'
+          length(for_result) == 1,
+          # 'the length-5 list with four visible NULLs' (map_result)
+          length(map_result) == 5,
+          sum(vapply(map_result, is.null, logical(1))) == 4)
 ```
 
 @tbl-functions-iteration-compare summarizes the three.
@@ -623,6 +661,14 @@ succeeded:
 #| label: functions-iteration-verify
 outcomes <- map_lgl(safe_result, ~ !identical(.x, NA))
 c(succeeded = sum(outcomes), failed = sum(!outcomes))
+```
+
+```{r}
+#| label: functions-iteration-verify-guard
+#| include: false
+# 'One call (the exact match, "Site A") succeeds and four fail.'
+stopifnot(sum(outcomes) == 1, sum(!outcomes) == 4,
+          names(outcomes)[outcomes] == "Site A")
 ```
 
 One call (the exact match, `"Site A"`) succeeds and four fail.
@@ -1087,7 +1133,7 @@ Every function in this chapter has been called directly, on a
 data frame built for the purpose, and not only inside the pipeline
 that would normally call it. `site_event_rate_strict()`, for
 example, has been run with the full `hf_events` table, with a
-vector of mismatched labels, and, below, with a four-row fixture
+vector of mismatched labels, and, below, with a three-row fixture
 built by hand. @sec-testing-unit makes the argument at length. In
 brief, a function is far easier to get right, and to debug when it
 is wrong, when its tests call it directly with inputs you chose.
@@ -1112,6 +1158,24 @@ expect_error(site_event_rate_strict(fixture, "Site Z"),
              info = "a site absent from the fixture errors, not NULL")
 ```
 
+```{r}
+#| label: functions-testing-unit-guard
+#| include: false
+# 'It passes against the strict version. Run against the original
+# site_event_rate(), which returns NULL instead, it would have
+# failed'.
+local({
+  strict <- tinytest::expect_error(site_event_rate_strict(fixture, "Site Z"),
+                                   pattern = "no rows found")
+  original <- tinytest::expect_error(site_event_rate(fixture, "Site Z"),
+                                     pattern = "no rows found")
+  stopifnot(isTRUE(as.logical(strict)), isFALSE(as.logical(original)),
+            # the two printed expectations above, and 'a three-row
+            # fixture'
+            out$n == 2, out$event_rate == 0.5, nrow(fixture) == 3)
+})
+```
+
 The third assertion is the one that this chapter's opening bug
 lacked. It passes against the *strict* version. Run against the
 original `site_event_rate()`, which returns `NULL` instead, it
@@ -1131,14 +1195,34 @@ and the test checks `event_rate == 0.5`. Does this test the
 function's handling of missing outcomes, or only its handling of
 complete ones?
 
-**Answer.** It tests the handling of missing outcomes directly.
-`mean(c(1, 0, NA), na.rm = TRUE)` is `0.5`, computed from the two
-non-missing rows. The assertion therefore passes only if
-`na.rm = TRUE` is actually in effect inside the function. Deleting
-`na.rm = TRUE` from `site_event_rate_strict()` would make this
-fixture return `NA` for `event_rate`, and the test would fail. A
-fixture built only from complete rows would pass either way.
+**Answer.** Only its handling of complete ones. The `NA` is in the
+Site B row, and the function filters to Site A before it takes the
+mean, so the mean is of `c(1, 0)` and is `0.5` whether or not
+`na.rm = TRUE` is in effect. Deleting `na.rm = TRUE` from
+`site_event_rate_strict()` would leave this test passing. To test
+missing outcomes, put the `NA` in the site being summarized, for
+example as a third Site A row. `mean(c(1, 0, NA))` is `NA`, so the
+assertion would then pass only if `na.rm = TRUE` is in effect.
 :::
+
+```{r}
+#| label: functions-testing-check-guard
+#| include: false
+# The Check answer above: the fixture's NA is not in Site A, the
+# Site A mean is 0.5 with or without na.rm, and moving an NA into
+# Site A makes the unguarded mean NA while the function still gives
+# 0.5.
+local({
+  site_a <- fixture$event_30d[fixture$site == "Site A"]
+  with_na <- rbind(fixture, data.frame(site = "Site A", event_30d = NA))
+  stopifnot(
+    !anyNA(site_a), mean(site_a) == 0.5,
+    is.na(fixture$event_30d[fixture$site == "Site B"]),
+    is.na(mean(with_na$event_30d[with_na$site == "Site A"])),
+    site_event_rate_strict(with_na, "Site A")$event_rate == 0.5
+  )
+})
+```
 
 ### Exercises
 

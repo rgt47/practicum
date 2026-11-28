@@ -456,6 +456,18 @@ combine_tasks(results_dir, n_tasks)
 from `r nrow(naive)` replicates as readily as from `r nrow(sims)`,
 with no warning. The guarded `combine_tasks()` names the missing
 task and stops.
+
+```{r}
+#| label: cloud-sim-pitfall-guard
+#| include: false
+# The sentences 'list.files() found seven files' and 'The guarded
+# combine_tasks() names the missing task and stops' depend on this.
+guarded <- tryCatch(combine_tasks(results_dir, n_tasks),
+                    error = conditionMessage)
+stopifnot(length(list.files(results_dir)) == 7,
+          nrow(naive) == 7 / 8 * nrow(sims),
+          is.character(guarded), grepl('task-003.rds', guarded))
+```
 :::
 
 ::: {.callout-tip title='Verification'}
@@ -1215,6 +1227,13 @@ running for a week costs
 \$`r format(round(price('g4dn.12xlarge') * 24 * 7), big.mark = ',')`,
 more than a small laptop.
 
+```{r}
+#| label: cloud-week-cost-guard
+#| include: false
+# 'more than a small laptop': taken as more than 500 dollars
+stopifnot(price('g4dn.12xlarge') * 24 * 7 > 500)
+```
+
 ### Spot instances
 
 Spot instances are spare capacity sold at a steep discount.
@@ -1372,6 +1391,15 @@ The idle weekend costs
 is small for this instance and large for the GPU types in the same
 table. The habit is the same in both cases.
 
+```{r}
+#| label: soln-06-5-guard
+#| include: false
+# The sentence 'small for this instance and large for the GPU types'
+# depends on this: the same weekend on a g4dn.12xlarge costs more
+# than ten times as much.
+stopifnot(price('g4dn.12xlarge') * (3 + 60) > 10 * forgotten)
+```
+
 6. `Rscript` exits with a non-zero status, `set -e` stops the
    script, and `shutdown` never runs. The instance keeps billing,
    and the only log is on its disk. The `trap ... EXIT` form runs
@@ -1389,6 +1417,14 @@ the rate in @tbl-cloud-as-of the instance passes \$12.50 within a
 few hours of launch and keeps billing until someone acts. The stop
 has to come from the job script's `trap`, the idle alarm, or both.
 The budget is the backstop that tells you one of them failed.
+
+```{r}
+#| label: cloud-budget-guard
+#| include: false
+# The sentence 'the instance passes $12.50 within a few hours of
+# launch' depends on this.
+stopifnot(12.5 / price('g4dn.12xlarge') < 5)
+```
 :::
 
 ## Worked example: the simulation on AWS {#sec-cloud-worked}

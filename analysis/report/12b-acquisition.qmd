@@ -30,6 +30,20 @@ downstream test will catch a value misread at import. This chapter
 therefore treats getting data in as the first step of the
 analysis.
 
+```{r}
+#| label: acq-opening-guard
+#| include: false
+# The sentences 'One site's system had already stripped those' and
+# 'drops every one of those patients' depend on this.
+opening_short <- nchar(opening_readr$patient_id) < 4
+stopifnot(
+  n_distinct(str_to_title(str_squish(opening_readr$site[opening_short])))
+    == 1,
+  opening_orphans == sum(opening_short),
+  opening_zeros > opening_orphans
+)
+```
+
 ::: {.bookepigraph}
 ```{=latex}
 \begin{flushright}\small
@@ -236,6 +250,21 @@ through `readxl`, the zeros are lost. Both readers left the dates
 as text and read Site D's missing-value code, `-99`, as a blood
 pressure.
 
+```{r}
+#| label: acq-naive-guard
+#| include: false
+# The sentences on what each default read did depend on this.
+stopifnot(
+  is.integer(naive_base$patient_id),
+  is.character(naive_readr$patient_id),
+  is.character(naive_base$dob), is.character(naive_readr$dob),
+  is.character(naive_base$discharge_date),
+  is.character(naive_readr$discharge_date),
+  any(naive_base$sbp_discharge == -99, na.rm = TRUE),
+  any(naive_readr$sbp_discharge == -99, na.rm = TRUE)
+)
+```
+
 ### The specified read
 
 The remedy is to say what you expect. A full column specification
@@ -265,6 +294,16 @@ cannot keep. @sec-wrangling parses them site by site. One `na`
 list applies to every column. That is safe here only because no
 identifier or label in this file can legitimately read `-99`. The
 assertions below check that assumption.
+
+```{r}
+#| label: acq-spec-guard
+#| include: false
+# The sentence 'The sites wrote them in four formats' depends on
+# this.
+date_shapes <- gsub('[A-Z]', 'A', gsub('[0-9]', '9',
+                                       crf$discharge_date))
+stopifnot(n_distinct(date_shapes) == 4)
+```
 
 Compute the difference between the reads instead of judging it
 by eye:
@@ -302,6 +341,22 @@ system stripped before export. Restoring them with `str_pad()` is
 safe only because the codebook says every identifier has four
 digits (@sec-wrangling).
 
+```{r}
+#| label: acq-diffs-guard
+#| include: false
+# The sentences 'The specification repairs ... rows 1, 3, and 4' and
+# 'short identifiers are the ones Site E's system stripped' depend on
+# this.
+stopifnot(
+  is.character(crf$patient_id),
+  !any(crf$sbp_discharge == -99, na.rm = TRUE),
+  !any(crf$weight_kg == -99, na.rm = TRUE),
+  all(read_diffs$rows[c(1, 3, 4)] > 0),
+  all(str_to_title(str_squish(crf$site[nchar(crf$patient_id) < 4])) ==
+        'Site E')
+)
+```
+
 A specification is also an assertion. Declare the discharge date as
 an ISO 8601 date, which the codebook promises for the clean tables
 but not for this export, and `readr` says so, row by row:
@@ -326,6 +381,21 @@ table naming the row, the column, and what was expected. Without
 it you get a data frame that is quietly different from last
 month's. An empty `problems()` table is a passed assertion;
 inspect it after every read.
+
+```{r}
+#| label: acq-strict-guard
+#| include: false
+# The sentence 'Every failure is at Sites C, D, and E, the three that
+# do not write ISO dates' depends on this.
+strict_sites <- str_to_title(str_squish(strict$site))
+iso_sites <- str_to_title(str_squish(crf$site))[
+  str_detect(crf$discharge_date, iso_date)]
+stopifnot(
+  identical(sort(unique(strict_sites[is.na(strict$discharge_date)])),
+            c('Site C', 'Site D', 'Site E')),
+  !any(c('Site C', 'Site D', 'Site E') %in% iso_sites)
+)
+```
 
 ::: {.callout-warning title='Pitfall'}
 **Whether an identifier survives depends on which reader you
@@ -401,6 +471,24 @@ into dots. The first column is then `X...patient_id`, and
 `x$patient_id` returns `NULL`.[^bom-readers] The same script works
 on your laptop and fails in the container. Worse, it may return
 `NULL` into a check.
+
+```{r}
+#| label: acq-bom-guard
+#| include: false
+# The sentences 'readr removes the mark', 'So does read.csv() in a
+# UTF-8 locale' and 'In that locale read.csv() keeps the three bytes
+# ... X...patient_id' depend on this.
+c_locale_name <- withr::with_locale(
+  c(LC_CTYPE = 'C'), names(read.csv(crf_path))[1]
+)
+stopifnot(
+  identical(readBin(crf_path, 'raw', n = 3),
+            as.raw(c(0xef, 0xbb, 0xbf))),
+  names(naive_readr)[1] == 'patient_id',
+  !l10n_info()[['UTF-8']] || names(naive_base)[1] == 'patient_id',
+  c_locale_name == 'X...patient_id'
+)
+```
 
 [^bom-readers]: As run for this edition (R 4.6.1, `readr` 2.2.0,
     `data.table` 1.18.4, macOS): `data.table::fread()` also removes
@@ -482,6 +570,16 @@ the repairs @sec-wrangling makes. The import script records them.
 It also asserts that they are confined to where the codebook says
 they are, so that a new kind of failure stops the build.
 
+```{r}
+#| label: acq-checks-guard
+#| include: false
+# The sentence 'The specified read passes every check a read can
+# pass. The two failures it keeps, the identifier width and the site
+# labels' depends on this.
+specified_fails <- names(check_import(crf))[!check_import(crf)]
+stopifnot(identical(specified_fails, c('id_width_4', 'site_labels')))
+```
+
 ::: {.callout-tip title='Verification'}
 The build-time form of the checks is a `stopifnot()` that prints
 nothing when the file is as expected:
@@ -539,6 +637,18 @@ stopifnot(nrow(anti_join(padded, randomization,
 Every unmatched patient is at Site E, which is the codebook's
 account of the file. A join on the unpadded key would have dropped
 them all without an error (@sec-joins).
+
+```{r}
+#| label: soln-12b-1-guard
+#| include: false
+# The sentence 'Every unmatched patient is at Site E' depends on
+# this.
+unmatched_sites <- crf |>
+  anti_join(randomization, by = 'patient_id') |>
+  pull(site)
+stopifnot(length(unmatched_sites) > 0,
+          all(str_to_title(str_squish(unmatched_sites)) == 'Site E'))
+```
 :::
 
 ::: {.callout-note collapse='true' title='Solution'}
@@ -573,6 +683,21 @@ the C locale, `read.csv()` fails the `columns` check, because its
 first name is `X...patient_id`. Only the specified read passes
 `no_code`. The `-99` check is narrower than the range checks, so
 when it fails it names the cause as well as the symptom.
+
+```{r}
+#| label: soln-12b-2-guard
+#| include: false
+# The sentences 'All three reads have the codebook's columns in this
+# locale' and 'Only the specified read passes no_code' depend on
+# this.
+checks_2 <- list(naive_base, naive_readr, crf) |>
+  lapply(check_import_2)
+stopifnot(
+  all(vapply(checks_2, \(x) x[['columns']], logical(1))),
+  identical(vapply(checks_2, \(x) x[['no_code']], logical(1)),
+            c(FALSE, FALSE, TRUE))
+)
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}

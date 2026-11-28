@@ -54,6 +54,14 @@ assumption about why they are missing. The questions to ask are
 which assumption, and how far the conclusion moves when it is
 wrong.
 
+```{r}
+#| label: missing-opening-guard
+#| include: false
+# The sentence 'Most had moved away' depends on this; stop the render
+# if it changes.
+stopifnot(mean(hf$area[!hf$ascertained] == "Out of state") > 0.5)
+```
+
 ::: {.bookepigraph}
 ```{=latex}
 \begin{flushright}\small
@@ -358,12 +366,12 @@ A per-variable bar chart quantifies what the heatmap suggests:
 
 ```{r}
 #| label: fig-gg-miss-var
-#| fig-cap: "Count of missing values per variable. Two body
-#|   measurements and `sex` account for essentially all the
-#|   missingness in the penguin data."
+#| fig-cap: "Count of missing values per variable. Four body
+#|   measurements and `sex` account for all the missingness in the
+#|   penguin data."
 #| fig-alt: "Horizontal bar chart counting missing values for each
 #|   variable in the penguin data. The bar for sex is much the
-#|   longest, two body-measurement variables show short bars, and
+#|   longest, four body-measurement variables show short bars, and
 #|   the remaining variables have no bar at all."
 #| fig-scap: "Count of missing values per variable"
 #| fig-width: 6
@@ -388,6 +396,28 @@ the case summary counts missing cells per row:
 #| message: false
 #| warning: false
 gg_miss_upset(penguins)
+```
+
+```{r}
+#| label: miss-penguins-guard
+#| include: false
+# The three captions above ('sex carries most of the missingness';
+# 'four body measurements and sex account for all'; rows missing only
+# sex outnumber 'the two rows missing every morphology measurement')
+# depend on this; stop the render if it changes.
+guard_na <- colSums(is.na(penguins))
+guard_morph <- c("bill_length_mm", "bill_depth_mm",
+                 "flipper_length_mm", "body_mass_g")
+guard_row_na <- is.na(penguins)
+guard_only_sex <- sum(rowSums(guard_row_na) == 1 &
+                        guard_row_na[, "sex"])
+guard_all_morph <- sum(rowSums(guard_row_na[, guard_morph]) == 4)
+stopifnot(guard_na[["sex"]] > sum(guard_na) / 2,
+          all(guard_na[guard_morph] > 0),
+          all(guard_na[guard_morph] < guard_na[["sex"]]),
+          sum(guard_na > 0) == 5,
+          guard_all_morph == 2,
+          guard_only_sex > guard_all_morph)
 ```
 
 ```{r}
@@ -439,6 +469,20 @@ covariates are known; the worked example in @sec-missing-trials
 checks it, and its sensitivity analysis addresses the possibility
 that the assumption fails.
 
+```{r}
+#| label: missing-hfhome-pattern-guard
+#| include: false
+# The sentences 'nearly equal in the two arms and is driven by
+# residence' (and 'about equal' in the Check below) depend on this;
+# stop the render if it changes.
+guard_by_arm <- tapply(!hf$ascertained, hf$arm, mean)
+guard_by_arm_area <- with(hf, tapply(!ascertained, list(arm, area),
+                                     mean))
+stopifnot(abs(diff(guard_by_arm)) < 0.01,
+          all(guard_by_arm_area[, "Out of state"] >
+                10 * guard_by_arm_area[, "San Diego area"]))
+```
+
 ::: {.callout-warning title='Pitfall'}
 **A missing-value code read as a number shrinks the missingness and
 shifts the mean.** Site D's systems export a missing systolic blood
@@ -489,6 +533,16 @@ fewer missing values and a lower mean than the clean table. Once the
 codes are declared, the counts agree with `baseline.csv`. Reading
 every column as character first, as here, is what lets you inspect
 the codes before anything converts them (Habit 7).
+
+```{r}
+#| label: soln-17-1-guard
+#| include: false
+# The sentence 'reports fewer missing values and a lower mean than the
+# clean table' depends on this; stop the render if it changes.
+stopifnot(sum(is.na(sbp_naive)) < sum(is.na(baseline$sbp_discharge)),
+          mean(sbp_naive, na.rm = TRUE) <
+            mean(baseline$sbp_discharge, na.rm = TRUE))
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -614,6 +668,26 @@ deletion does not depend on `y`. Here multiple imputation is the
 method that is biased, because it fills the missing values as
 though they resembled the observed ones [@white2010bias].
 
+```{r}
+#| label: miss-simulation-guard
+#| include: false
+# The reading above ('all three methods are close to unbiased and
+# cover near 95%' under z; complete case and mean imputation 'biased',
+# missing 'far more often than 5%' under y) and the caption's Monte
+# Carlo standard errors ('about 0.01' and '0.02', the bias one
+# approximated by the average reported SE over sqrt(100)) depend on
+# this; stop the render if it changes.
+guard_z <- sim[sim$depends_on == "covariate z", ]
+guard_y <- sim[sim$depends_on == "outcome y" &
+                 sim$method != "multiple imputation", ]
+stopifnot(all(abs(guard_z$bias) < 0.05),
+          all(abs(guard_z$cover - 0.95) < 0.05),
+          all(guard_y$bias < -0.05),
+          all(1 - guard_y$cover > 0.10),
+          abs(sqrt(0.95 * 0.05 / 100) - 0.02) < 0.005,
+          all(abs(sim$se / sqrt(100) - 0.01) < 0.005))
+```
+
 ::: {.callout-tip title='Verification'}
 Confirm the three sign changes the table teaches, so that a change
 to the simulation that breaks them stops the build:
@@ -674,6 +748,24 @@ least as well. The general rule is the fourth row of
 @tbl-missing-mechanisms. Include in the imputation model every
 variable that predicts missingness and the outcome, even if the
 analysis model leaves it out.
+
+```{r}
+#| label: soln-17-2-guard
+#| include: false
+# The sentences 'Complete case is biased', 'Imputation without w is
+# close to unbiased', and 'With w added it does at least as well'
+# depend on the printed biases; stop the render if they change. The
+# printed vector is not stored, so it is recomputed from the same
+# seed, and the random-number state is restored afterward.
+guard_seed <- .Random.seed
+set.seed(12)
+guard_aux <- round(rowMeans(replicate(100, aux_rep())), 3)
+assign(".Random.seed", guard_seed, envir = globalenv())
+stopifnot(abs(guard_aux[["cc"]]) > 0.05,
+          abs(guard_aux[["mi_without_w"]]) < 0.05,
+          abs(guard_aux[["mi_with_w"]]) <=
+            abs(guard_aux[["mi_without_w"]]))
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -708,6 +800,20 @@ fails in two ways.
    coefficients too.
 
 ```{r}
+#| label: miss-mean-se-guard
+#| include: false
+# The sentences 'Filling a covariate can inflate the residual variance
+# and widen them, as the simulation shows' and, in the Check below,
+# 'mean imputation had the widest standard errors' depend on this;
+# stop the render if it changes.
+guard_widest <- vapply(split(sim, sim$depends_on), \(s) {
+  s$se[s$method == "mean imputation"] >
+    max(s$se[s$method != "mean imputation"])
+}, logical(1))
+stopifnot(all(guard_widest))
+```
+
+```{r}
 #| label: miss-antipattern-mean
 df <- data.frame(x = c(2, 4, 6, 8, NA, NA))
 sd_before <- sd(df$x, na.rm = TRUE)
@@ -717,6 +823,14 @@ df$x[is.na(df$x)] <- mean(df$x, na.rm = TRUE)
 
 # the spread has shrunk, and nothing recorded that it did
 c(before = sd_before, after = sd(df$x))
+```
+
+```{r}
+#| label: miss-antipattern-mean-guard
+#| include: false
+# The comment 'the spread has shrunk' depends on this; stop the render
+# if it changes.
+stopifnot(sd(df$x) < sd_before)
 ```
 
 One setting is an exception. In a randomized trial, a partly missing
@@ -847,9 +961,8 @@ produces slightly conservative t-tests for moderate $M$.
 
 ```{r}
 #| label: miss-pooled-diagnostics
-summary(pooled)$df
-summary(pooled)$fmi
-summary(pooled)$lambda
+# summary() drops fmi and lambda; the pooled table keeps them
+pooled$pooled[c("term", "df", "fmi", "lambda")]
 ```
 
 `fmi`, the fraction of missing information, says how much of the
@@ -884,11 +997,27 @@ dplyr::bind_rows(
 ```
 
 The coefficients move little. The standard errors are what change,
-and they change in both directions. MI uses all 153 rows rather than
-the 111 complete ones, which tightens some estimates. The
-between-imputation variance, on the other hand, widens others. A
-method that only ever tightened intervals would be claiming
-information it does not have.
+and here every one of them is smaller. MI uses all
+`r nrow(airquality)` rows rather than the `r nrow(cc$model)`
+complete ones, which tightens the estimates. The between-imputation
+variance works in the other direction, and with more missing
+information it can widen some of them instead. A method that only
+ever tightened intervals would be claiming information it does not
+have.
+
+```{r}
+#| label: soln-17-3-guard
+#| include: false
+# The sentences 'The coefficients move little' (each within one
+# complete-case standard error) and 'every one of them is smaller'
+# depend on this; stop the render if it changes.
+guard_cc <- coef(summary(cc))
+guard_mi <- summary(mi)
+stopifnot(identical(as.character(guard_mi$term), rownames(guard_cc)),
+          all(abs(guard_mi$estimate - guard_cc[, "Estimate"]) <
+                guard_cc[, "Std. Error"]),
+          all(guard_mi$std.error < guard_cc[, "Std. Error"]))
+```
 :::
 
 4. Use `mice::ampute()` to induce MAR missingness on the complete
@@ -922,6 +1051,17 @@ MI recovers the full-data coefficients approximately, which is the
 claim being checked. A single run can miss by more than you expect,
 so one replicate is only a demonstration. The evidence is the
 simulation in @sec-missing-complete-case.
+
+```{r}
+#| label: soln-17-4-guard
+#| include: false
+# The sentence 'MI recovers the full-data coefficients approximately'
+# (each within one full-data standard error) depends on this; stop
+# the render if it changes.
+guard_truth_se <- coef(summary(lm(Ozone ~ Solar.R + Wind + Temp,
+                                  data = complete_data)))[, 2]
+stopifnot(all(abs(recovered$estimate - truth) < guard_truth_se))
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -996,6 +1136,14 @@ contrast[c("ARMCDTRT", "ARMCDTRT:AVISITVIS4")] <- 1
 df_1d(fit_mmrm, contrast)[c("est", "se", "p_val")]
 ```
 
+```{r}
+#| label: miss-mmrm-guard
+#| include: false
+# The sentence 'Its fev_data example has a third of the visits
+# missing' depends on this; stop the render if it changes.
+stopifnot(abs(mean(is.na(fev_data$FEV1)) - 1 / 3) < 0.02)
+```
+
 ### Reference-based multiple imputation
 
 A treatment-policy estimand asks about patients who stopped the
@@ -1067,7 +1215,9 @@ member of that family.
 
 ::: {.callout-important title='LLM prompt'}
 > **Context.** HF-HOME is a two-arm randomized trial with a binary
-> 30-day outcome; about 7% of outcomes are unascertained, mostly in
+> 30-day outcome; about
+> `r round(100 * mean(!hf$ascertained))`% of outcomes are
+> unascertained, mostly in
 > patients with out-of-state addresses. The estimand is attached:
 > population, treatment conditions, variable, intercurrent events
 > and their strategies, and the risk difference as summary.
@@ -1092,6 +1242,14 @@ both arms, which cancels in the contrast. *Check.* For each
 sentence, ask 'which?'. If the text does not answer, it is not
 pre-specified. Compare the draft with section 11 of the HF-HOME
 statistical analysis plan (SAP) in @sec-analysis-plan-worked.
+
+```{r}
+#| label: miss-prompt-guard
+#| include: false
+# The prompt's 'mostly in patients with out-of-state addresses'
+# depends on this; stop the render if it changes.
+stopifnot(mean(hf$area[!hf$ascertained] == "Out of state") > 0.5)
+```
 :::
 
 ### Worked example: a two-dimensional tipping point for HF-HOME
@@ -1183,6 +1341,20 @@ table(grid$conclusion)
 ```
 
 ```{r}
+#| label: miss-hfhome-tipping-guard
+#| include: false
+# The text's '2,000 bootstrap resamples' and the figure's
+# 'Seven-by-seven grid', 'both from 0.5 to 2', depend on this; stop
+# the render if it changes.
+stopifnot(ncol(boot) == 2000,
+          nrow(grid) == 49,
+          length(unique(grid$delta_usual)) == 7,
+          length(unique(grid$delta_home)) == 7,
+          identical(range(grid$delta_usual), c(0.5, 2)),
+          identical(range(grid$delta_home), c(0.5, 2)))
+```
+
+```{r}
 #| label: fig-miss-tipping
 #| fig-cap: "Two-dimensional tipping point for HF-HOME. Each cell is
 #|   the standardized risk difference (usual care minus home health,
@@ -1227,6 +1399,24 @@ number of cells that conclude harm is
 plausible is a clinical question, and the report has to answer it
 in words. Is there any reason to think that patients who moved
 away did worse on usual care than on home health?
+
+```{r}
+#| label: miss-hfhome-tipping-verdict-guard
+#| include: false
+# The paragraph above ('the primary analysis ... is inconclusive';
+# 'In every one of them delta is larger for usual care') and the
+# figure's alt text ('values are largest at the bottom right';
+# outlined tiles 'lie in that bottom-right region'; 'the rest of the
+# grid, including the center, is inconclusive') depend on this; stop
+# the render if it changes.
+guard_mar <- grid$delta_usual == 1 & grid$delta_home == 1
+guard_top <- grid[which.max(grid$estimate), ]
+stopifnot(grid$conclusion[guard_mar] == "Inconclusive",
+          sum(grid$conclusion == "Harm") == 0,
+          with(grid[grid$conclusion != "Inconclusive", ],
+               all(delta_usual > delta_home)),
+          guard_top$delta_usual == 2, guard_top$delta_home == 0.5)
+```
 
 The (1, 1) cell assumes that missingness is independent of the
 outcome given arm and the SAP's covariates. Area, which drives the

@@ -271,6 +271,14 @@ subject actually received. Here that means home health if a visit
 occurred within 7 days of discharge. The two differ for the
 nonadherent patients in both arms.
 
+```{r}
+#| label: cdisc-arm-guard
+#| include: false
+# The sentence 'The two differ for the nonadherent patients in both
+# arms' depends on this.
+stopifnot(setequal(unique(dm$ARM[dm$ARM != dm$ACTARM]), unique(dm$ARM)))
+```
+
 ::: {.callout-tip title='Verification'}
 Confirm the structural promises of each domain before deriving
 anything from it: one `DM` row per subject, character dates, two
@@ -326,6 +334,25 @@ received care differs from the assignment. Grouping disposition by
 the second table would change. Analyses as randomized use `ARM`
 (in ADaM, `TRT01P`). The treatment actually received belongs to
 `ACTARM` (`TRT01A`), which has its own, different uses.
+
+```{r}
+#| label: soln-19-1-guard
+#| include: false
+# The sentence 'every count in the second table would change' depends
+# on this.
+disp_by <- function(arm_var) {
+  ds |>
+    filter(DSCAT == 'DISPOSITION EVENT') |>
+    left_join(select(dm, USUBJID, ARM = all_of(arm_var)),
+              by = 'USUBJID', relationship = 'one-to-one') |>
+    count(ARM, DSDECOD)
+}
+disp_both <- full_join(disp_by('ARM'), disp_by('ACTARM'),
+                       by = c('ARM', 'DSDECOD'),
+                       suffix = c('_planned', '_actual'))
+stopifnot(all(is.na(disp_both$n_actual) |
+                disp_both$n_planned != disp_both$n_actual))
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -582,6 +609,13 @@ contains `CNSR = 2`, so `1 - CNSR` would drop the subjects lost to
 follow-up.
 
 ```{r}
+#| label: cdisc-cnsr-guard
+#| include: false
+# The sentence 'HF-HOME's ADTTE contains CNSR = 2' depends on this.
+stopifnot(any(adtte$CNSR == 2))
+```
+
+```{r}
 #| label: cdisc-survival
 analysis <- adtte |>
   filter(ITTFL == 'Y', PARAMCD == 'RDTH30')
@@ -606,6 +640,23 @@ the trial was designed to detect. The `stopifnot()` confirms that
 no subject was dropped on the way into the model. @fig-cdisc-km
 shows the cumulative incidence by arm, with the risk table that
 regulatory reviewers expect beneath the curve.
+
+```{r}
+#| label: cdisc-hr-guard
+#| include: false
+# The sentences 'The interval includes 1, so ... inconclusive' and
+# 'Nor does it rule out a reduction of the size the trial was
+# designed to detect' (25 to 20 percent 30-day risk, a hazard ratio
+# of about 0.78) depend on this. The figure's alt text says the
+# usual-care curve lies above the home-health curve; checked at day
+# 30.
+design_hr <- log(1 - 0.20) / log(1 - 0.25)
+ci_30 <- 1 - summary(fit, times = 30)$surv
+stopifnot(hr[1, 'lower .95'] < 1, hr[1, 'upper .95'] > 1,
+          hr[1, 'lower .95'] < design_hr,
+          levels(analysis$TRT01P)[1] == 'Usual care',
+          ci_30[1] > ci_30[2])
+```
 
 ```{r}
 #| label: fig-cdisc-km
@@ -699,6 +750,15 @@ columns that apply to one parameter only. Deaths are a subset of
 the composite events, so the `DTH30` event count must be smaller
 than the `RDTH30` count. Deaths after a readmission are events
 here and not there.
+
+```{r}
+#| label: soln-19-2-guard
+#| include: false
+# The sentence 'the DTH30 event count must be smaller than the RDTH30
+# count' depends on this.
+stopifnot(sum(adtte2$PARAMCD == 'DTH30' & adtte2$CNSR == 0) <
+            sum(adtte2$PARAMCD == 'RDTH30' & adtte2$CNSR == 0))
+```
 :::
 
 3. Build a minimal BDS `ADLB` for NT-proBNP (N-terminal
@@ -748,6 +808,21 @@ patient `2433` has labs but no visit record, so the inner join to
 rule that guarantees it, because ADaM contains randomized subjects
 only. `ABLFL` is `'Y'` or missing, never `'N'`, as for every ADaM
 flag of this kind.
+
+```{r}
+#| label: soln-19-3-guard
+#| include: false
+# The sentences 'The exact duplicate of one discharge NT-proBNP row'
+# and 'The orphan patient 2433 has labs but no visit record' depend
+# on this.
+ntprobnp <- read_hf('labs.csv') |> filter(test_code == 'NTPROBNP')
+visits_raw <- read_hf('visits.csv')
+stopifnot(
+  nrow(ntprobnp) - nrow(distinct(ntprobnp)) == 1,
+  '2433' %in% ntprobnp$patient_id,
+  !'2433' %in% visits_raw$patient_id
+)
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -760,6 +835,16 @@ missing for most usual-care subjects and comes after
 randomization for the rest. Starting at `TRTSDT` would drop or
 shift exactly the subjects whose care differed from assignment.
 The comparison would then no longer be between randomized groups.
+
+```{r}
+#| label: cdisc-trtsdt-guard
+#| include: false
+# The sentence 'TRTSDT is missing for most usual-care subjects and
+# comes after randomization for the rest' depends on this.
+usual <- adsl[adsl$TRT01P == 'Usual care', ]
+stopifnot(mean(is.na(usual$TRTSDT)) > 0.5,
+          all(usual$TRTSDT > usual$RANDDT, na.rm = TRUE))
+```
 :::
 
 ## Industry practice: tables, validation, double programming {#sec-cdisc-industry}

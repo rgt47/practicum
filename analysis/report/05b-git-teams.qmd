@@ -428,6 +428,16 @@ Counting it under each version of the filter shows why the merged
 count needs its own check.
 
 ```{r}
+#| label: git-teams-cohort-guard
+#| include: false
+# The sentence 'some with implausible pressures and some with a
+# missing outcome' depends on this; stop the render if it changes.
+stopifnot(any(is.na(cohort_raw$outcome)),
+          any(cohort_raw$sbp > 250 | cohort_raw$sbp < 50 |
+                cohort_raw$dbp > 150))
+```
+
+```{r}
 #| label: tbl-git-teams-conflict-counts
 #| tbl-cap: "The cohort under each version of the filter. The
 #|   resolved filter matches neither branch, so neither branch's
@@ -457,6 +467,25 @@ pressure from 221 to 250 and a diastolic pressure within the
 ceiling, and loses those she kept whose diastolic pressure exceeds
 150. You should be able to account for both differences before you
 commit the resolution.
+
+```{r}
+#| label: git-teams-conflict-guard
+#| include: false
+# The table caption ('matches neither branch') and the paragraph
+# above (the resolution loses the patients below the systolic floor
+# relative to yours; gains those from 221 to 250 and loses those with
+# diastolic pressure above 150 relative to hers) depend on this; stop
+# the render if they change.
+guard_floor <- nrow(filter(with_outcome, sbp < 50, dbp <= 150))
+guard_gain <- nrow(filter(with_outcome, sbp > 220, sbp <= 250,
+                          dbp <= 150))
+guard_loss <- nrow(filter(with_outcome, sbp >= 50, sbp <= 220,
+                          dbp > 150))
+stopifnot(n_resolved != n_yours, n_resolved != n_hers,
+          guard_floor > 0, guard_gain > 0, guard_loss > 0,
+          n_resolved == n_yours - guard_floor,
+          n_resolved == n_hers + guard_gain - guard_loss)
+```
 
 ::: {.callout-tip title='Verification'}
 Before concluding a merge, confirm that no markers remain and that
@@ -646,6 +675,26 @@ Relative to `dbp-ceiling`, the resolution loses patient 7 (systolic
 230 and 225) and loses patient 8 (diastolic 155). `git log --oneline
 --graph` then shows the two lines of work meeting at
 `Merge branch 'main' into dbp-ceiling`.
+
+```{r}
+#| label: soln-05b-2-guard
+#| include: false
+# The typed '[1] 9', 'eleven rows', and the patients the resolution
+# loses and gains (7 at systolic 45; 5 and 11 at 230 and 225; 8 at
+# diastolic 155) depend on this; stop the render if they change.
+guard_ids <- function(...) filter(toy, ..., !is.na(outcome))$id
+guard_res <- guard_ids(sbp >= 50, sbp <= 250, dbp <= 150)
+guard_dbp <- guard_ids(sbp <= 250, dbp <= 150)
+guard_sbp <- guard_ids(sbp >= 50, sbp <= 220)
+stopifnot(nrow(toy) == 11,
+          length(guard_ids(sbp <= 250)) == 9,
+          identical(setdiff(guard_dbp, guard_res), 7L),
+          length(setdiff(guard_res, guard_dbp)) == 0,
+          identical(sort(setdiff(guard_res, guard_sbp)), c(5L, 11L)),
+          identical(setdiff(guard_sbp, guard_res), 8L),
+          identical(toy$sbp[c(7, 5, 11)], c(45L, 230L, 225L)),
+          toy$dbp[8] == 155)
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -863,6 +912,18 @@ commit`. Run `git bisect reset` to return to `main`. The message
 'Tidy the exclusion code' is the lesson. A commit described as a
 refactor changed a reported number, and only a test of the number
 found it.
+
+```{r}
+#| label: soln-05b-4-guard
+#| include: false
+# The assertion 'round(est, 3) == 0.333' quoted above must hold at
+# the tag and fail after the change; stop the render if it does not.
+guard_est <- function(cut) {
+  mean(toy$outcome[toy$sbp <= cut & !is.na(toy$outcome)])
+}
+stopifnot(round(guard_est(250), 3) == 0.333,
+          round(guard_est(230), 3) != 0.333)
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -946,6 +1007,15 @@ reviewer asked. Six months later a reviewer asks why the
 denominator is `r fmt(n_resolved)` and not the `r fmt(n_base)` in
 the protocol's original exclusions. The answer takes ninety seconds
 to find.
+
+```{r}
+#| label: git-teams-worked-guard
+#| include: false
+# The sentences 'The combined cohort now has ... rows, but a test ...
+# asserted' your branch's count, and 'the denominator is ... and not
+# the' original count, depend on this; stop the render if they change.
+stopifnot(n_resolved != n_yours, n_resolved != n_base)
+```
 
 ::: {.callout-tip title='Verification'}
 After the merge, confirm that `main` is what you reviewed and

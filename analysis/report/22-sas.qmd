@@ -611,6 +611,15 @@ stopifnot(
 )
 ```
 
+```{r}
+#| label: soln-22-1-guard
+#| include: false
+# The solution's "'Home health' before 'Usual care', as R does"
+# depends on this.
+stopifnot(identical(levels(lr_data$TRT01P),
+                    c("Home health", "Usual care")))
+```
+
 This reproduces what SAS's defaults imply, by construction. It is
 not a SAS run. SAS's log would say which outcome it modeled
 ('Probability modeled is event30=0.'). That is the line to look
@@ -651,6 +660,25 @@ validation that compares results to four significant digits.
 `PROC PHREG` without `TIES = EFRON` reproduces the second number,
 not the first. Neither is wrong. The specification should name
 one, and both programs should use it.
+
+```{r}
+#| label: soln-22-2-guard
+#| include: false
+# The prediction ('whole days', 'many events are tied', 'about a
+# fifth' having an event, Breslow 'toward zero', agreement to two
+# decimals) and 'enough to fail a validation that compares results
+# to four decimal places' depend on this. 'Many' is judged here as
+# more than half of event times shared with an earlier event.
+event_times <- adtte$AVAL[adtte$CNSR == 0]
+hr <- exp(c(efron = unname(coef(efron)),
+            breslow = unname(coef(breslow))))
+stopifnot(all(adtte$AVAL == round(adtte$AVAL)),
+          sum(duplicated(event_times)) > length(event_times) / 2,
+          abs(mean(adtte$CNSR == 0) - 0.2) < 0.05,
+          abs(coef(breslow)) < abs(coef(efron)),
+          round(hr[["efron"]], 2) == round(hr[["breslow"]], 2),
+          round(hr[["efron"]], 4) != round(hr[["breslow"]], 4))
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -929,10 +957,24 @@ an error on a character variable in `MODEL` that is not declared
 there. Its reference, `'F'`, is the level R chooses by default
 (first alphabetically).
 
+```{r}
+#| label: sas-survival-guard
+#| include: false
+# 'CNSR takes the values 1 ... and 2', 'cnsr(1 2) lists every
+# censoring value', "ref = 'Usual care' matches the factor level
+# order", "'F' ... first alphabetically", and the event counts
+# quoted in the Pitfall and Check below depend on this.
+stopifnot(identical(sort(unique(adtte$CNSR)), 0:2),
+          levels(analysis$TRT01P)[1] == "Usual care",
+          sort(unique(analysis$SEX))[1] == "F",
+          fit_cox$nevent == sum(analysis$CNSR == 0L))
+```
+
 ::: {.callout-warning title='Pitfall'}
 **`time aval*cnsr(1)` on a dataset with `CNSR = 2` counts the
 lost-to-follow-up subjects as events.** SAS treats every value not
-in the list as an event, so the 163 HF-HOME subjects lost to
+in the list as an event, so the `r sum(adtte$CNSR == 2L)` HF-HOME
+subjects lost to
 follow-up would become early events, at their last contact, with
 no message.
 List every censoring code the dataset contains, and check the
@@ -941,12 +983,15 @@ event count in the `PROC LIFETEST` summary against
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
-**Question.** The `PROC PHREG` output reports 671 events; R's
-`coxph()` reports 508 on the same file. Which line of the SAS code
-do you check first?
+**Question.** The `PROC PHREG` output reports
+`r sum(analysis$CNSR != 1L)` events; R's
+`coxph()` reports `r fit_cox$nevent` on the same file. Which line
+of the SAS code do you check first?
 
-**Answer.** The `MODEL` statement's censoring list. 671 is 508
-plus the 163 subjects lost to follow-up. That is what
+**Answer.** The `MODEL` statement's censoring list.
+`r sum(analysis$CNSR != 1L)` is `r fit_cox$nevent`
+plus the `r sum(analysis$CNSR == 2L)` subjects lost to follow-up.
+That is what
 `aval*cnsr(1)` produces when `CNSR` also takes the value 2. A
 difference in the event count is always a data or coding
 difference, never a default of the estimator. Check it before
@@ -1251,6 +1296,15 @@ one. `all.equal()` compares values, so that change passes, and it
 is harmless. `TRT01P` comes back as character with its levels in
 no particular order. Set the reference level again before fitting
 anything (@tbl-sas-defaults).
+
+```{r}
+#| label: sas-roundtrip-guard
+#| include: false
+# 'CNSR comes back as a double' (it left as an integer) and 'TRT01P
+# comes back as character' depend on this.
+stopifnot(is.integer(adtte_out$CNSR), is.double(back$CNSR),
+          is.character(back$TRT01P))
+```
 :::
 
 For workflows in which R prepares the data, SAS fits the models,
@@ -1326,6 +1380,18 @@ SAS program that sets `ref = 'Usual care'` then fails to find the
 level. One that does not set it silently uses 2 as the reference.
 Converting to character writes the labels. In R, re-create the
 factor with explicit levels after reading.
+
+```{r}
+#| label: soln-22-5-guard
+#| include: false
+# 'The first export writes the factor's integer codes ... the arms
+# therefore arrive as 1 and 2' depends on this. The chunk above
+# overwrote that file, so the unconverted export is written again.
+coded_path <- file.path(xpt_dir, "coded.xpt")
+write_xpt(adsl, coded_path, version = 5)
+coded <- read_xpt(coded_path)$TRT01P
+stopifnot(is.numeric(coded), setequal(coded, c(1, 2)))
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}

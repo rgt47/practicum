@@ -336,6 +336,16 @@ The analysis would have run, on
 `r format(nrow(outcomes), big.mark = ',')`, with no error. The
 manifest turns the change into an error. Exclusions belong in
 code, in `derived_data/`, where they are counted and reviewed.
+
+```{r}
+#| label: rrtools-manifest-pitfall-guard
+#| include: false
+# The sentence 'The manifest turns the change into an error' depends
+# on this.
+manifest_error <- tryCatch(check_raw(comp), error = conditionMessage)
+stopifnot(is.character(manifest_error),
+          grepl("outcomes.csv", manifest_error, fixed = TRUE))
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -753,6 +763,17 @@ list.files(comp, recursive = TRUE, all.files = TRUE,
 Every pillar has a file. Whether every pillar is *pinned* is a
 different question, and the listing cannot answer it.
 
+```{r}
+#| label: zzcollab-toy-compendium-guard
+#| include: false
+# The sentence 'Every pillar has a file' depends on this.
+stopifnot(file.exists(file.path(comp, c(
+  "Dockerfile", "renv.lock", ".Rprofile", "R/derive.R",
+  "analysis/data/raw_data/outcomes.csv",
+  "analysis/data/raw_data/randomization.csv"
+))))
+```
+
 ::: {.callout-warning title='Pitfall'}
 **An `.Rprofile` that never runs.** R reads `.Rprofile` from the
 directory it starts in, then from your home directory. Suppose you
@@ -1027,6 +1048,24 @@ set the base tag to the lockfile's version and write the
 manifest.
 
 ```{r}
+#| label: zzcollab-audit-fn-guard
+#| include: false
+# The sentences 'Two pillars fail. The Dockerfile names R 4.3.1
+# while the lockfile records 4.4.0, and there is no manifest'
+# depend on this.
+audit_before <- audit_pillars(comp)
+stopifnot(
+  identical(audit_before$pillar[!audit_before$ok],
+            c("Dockerfile", "Data")),
+  readLines(file.path(comp, "Dockerfile"))[1] ==
+    "FROM rocker/r-ver:4.3.1",
+  renv::lockfile_read(file.path(comp, "renv.lock"))$R$Version ==
+    "4.4.0",
+  !file.exists(file.path(comp, "data-manifest.sha256"))
+)
+```
+
+```{r}
 #| label: zzcollab-audit-fix
 lock_r <- renv::lockfile_read(file.path(comp, "renv.lock"))$R$Version
 writeLines(c(paste0("FROM rocker/r-ver:", lock_r), "WORKDIR /work"),
@@ -1135,6 +1174,14 @@ audit_pillars(comp)[c("pillar", "ok")]
 Only the data pillar fails. A one-character change to one patient
 is invisible to every other check, and to anyone reading the
 results. The manifest is what makes it detectable.
+
+```{r}
+#| label: soln-10-4-guard
+#| include: false
+# The sentence 'Only the data pillar fails' depends on this.
+audit_edited <- audit_pillars(comp)
+stopifnot(identical(audit_edited$pillar[!audit_edited$ok], "Data"))
+```
 :::
 
 5. Audit this book's own repository with
@@ -1153,6 +1200,19 @@ has. A missing data manifest means the reader cannot confirm the
 files match the ones the book was built from. Here, however, the
 HF-HOME files can be regenerated from their seeded script. A book
 that teaches the pillars is held to them too.
+
+```{r}
+#| label: soln-10-5-guard
+#| include: false
+# The sentences 'A missing Dockerfile' and 'A missing data manifest'
+# as the explanation of each FALSE depend on this.
+audit_book <- audit_pillars(file.path("..", ".."))
+stopifnot(
+  identical(audit_book$pillar[!audit_book$ok], c("Dockerfile", "Data")),
+  !file.exists(file.path("..", "..", "Dockerfile")),
+  !file.exists(file.path("..", "..", "data-manifest.sha256"))
+)
+```
 :::
 
 ## Choosing how much to automate {#sec-zzcollab-choosing}
@@ -1479,10 +1539,11 @@ it into a package function fixes all three problems.
 ### A minimal `DESCRIPTION` by hand
 
 A package needs a `DESCRIPTION` file at its root. `usethis` and
-`rrtools` write one for you, but the file itself is nine lines of
+`rrtools` write one for you, but the file itself is ten lines of
 plain text, no different from one you type:
 
-```
+```{verbatim}
+#| label: zzcollab-diy-description
 Package: hfhome
 Title: Analysis Functions for the HF-HOME Trial
 Version: 0.1.0
@@ -1495,10 +1556,13 @@ Imports: dplyr
 Encoding: UTF-8
 ```
 
-`Imports:` is the field that matters most and is easiest to let
-drift. Every package a function in `R/` calls with `::` belongs
-here, and `R CMD check` (below) is what notices when one is
-missing.
+`License: MIT + file LICENSE` promises a `LICENSE` file beside
+`DESCRIPTION`. For MIT it holds two lines, `YEAR:` and
+`COPYRIGHT HOLDER:`. Without it, `R CMD check` warns of an
+invalid license file pointer. `Imports:` is the field that matters most and is
+easiest to let drift. Every package a function in `R/` calls with
+`::` belongs here, and `R CMD check` (below) is what notices when
+one is missing.
 
 ### Documenting with `roxygen2`
 
@@ -1506,11 +1570,13 @@ missing.
 above a function into its help page. The documentation stays with
 the code, in the file a reader already has open, instead of in a
 separate `.Rd` file that drifts out of sync. The block below would
-sit above `derive_composite_outcome()` in `R/derive.R`. It is
-display-only, because it edits a package source tree that does
-not exist on this machine:
+sit above `derive_composite_outcome()` in `R/derive.R`. It is not
+run here; the check below writes it, unchanged, into a temporary
+package tree:
 
-```r
+```{r}
+#| label: zzcollab-diy-roxygen
+#| eval: false
 #' Derive the HF-HOME composite outcome
 #'
 #' Sets the 30-day composite outcome (readmission or death) to
@@ -1556,30 +1622,119 @@ no longer has to discover the mismatch by trial and error.
 `R CMD check`, run through `devtools::check()`, gives what
 `roxygen2` comments alone cannot. It runs a battery of structural
 tests against the whole package, not just the one function you are
-looking at. The call is display-only, because it requires the
-package tree, which is not installed in this environment:
+looking at. `devtools::check()` runs `devtools::document()`, builds
+the package, and runs `R CMD check` on the result. Neither
+`devtools` nor `roxygen2` is part of this book's environment, so
+the chunk below does the same steps by hand in a temporary
+directory. It writes the `DESCRIPTION` and the roxygen block shown
+above, a `LICENSE`, and the content of the `NAMESPACE` and `.Rd`
+file that `devtools::document()` generates from that block. It then
+builds the
+package and checks it with R's own `R CMD`, and prints every check
+that did not pass, with the final status line:
 
-```r
-devtools::check()
-#> ── R CMD check results ──────────────────────── hfhome 0.1.0 ────
-#> Duration: 4.1s
-#>
-#> ❯ checking Rd \usage sections ... WARNING
-#>   Argument items with no description in Rd object
-#>   'derive_composite_outcome':
-#>     'outcomes'
-#>
-#> 0 errors ✔ | 1 warning ✖ | 0 notes ✔
+```{r}
+#| label: zzcollab-diy-check
+pkg <- file.path(tempdir(), "hfhome")
+unlink(pkg, recursive = TRUE)
+dir.create(file.path(pkg, "R"), recursive = TRUE)
+dir.create(file.path(pkg, "man"))
+writeLines(knitr::knit_code$get("zzcollab-diy-description"),
+           file.path(pkg, "DESCRIPTION"))
+writeLines(c("YEAR: 2026", "COPYRIGHT HOLDER: A Author"),
+           file.path(pkg, "LICENSE"))
+writeLines(knitr::knit_code$get("zzcollab-diy-roxygen"),
+           file.path(pkg, "R", "derive.R"))
+
+# what devtools::document() generates from the block, less the
+# 'do not edit' header comments
+writeLines("export(derive_composite_outcome)",
+           file.path(pkg, "NAMESPACE"))
+writeLines(c(
+  "\\name{derive_composite_outcome}",
+  "\\alias{derive_composite_outcome}",
+  "\\title{Derive the HF-HOME composite outcome}",
+  "\\usage{derive_composite_outcome(outcomes)}",
+  "\\arguments{",
+  "\\item{outcomes}{A data frame with logical column `ascertained`",
+  "and integer column `event_30d`.}",
+  "}",
+  "\\value{`outcomes` with an added integer column `composite_30d`.}",
+  "\\description{",
+  "Sets the 30-day composite outcome (readmission or death) to",
+  "missing for patients whose outcome was never ascertained.",
+  "}",
+  "\\examples{",
+  "derive_composite_outcome(",
+  "  data.frame(ascertained = c(TRUE, FALSE), event_30d = c(1, 0))",
+  ")",
+  "}"
+), file.path(pkg, "man", "derive_composite_outcome.Rd"))
+
+# R CMD runs in a new R process; pass it this session's libraries
+check_dir <- file.path(tempdir(), "hfhome-check")
+unlink(check_dir, recursive = TRUE)
+dir.create(check_dir)
+r_cmd <- function(...) {
+  r_libs <- paste0("R_LIBS=",
+                   paste(.libPaths(), collapse = .Platform$path.sep))
+  system2(file.path(R.home("bin"), "R"), c("CMD", ...),
+          stdout = FALSE, stderr = FALSE, env = r_libs)
+}
+tarball <- withr::with_dir(check_dir, {
+  r_cmd("build", "--no-build-vignettes", "--no-manual", pkg)
+  normalizePath(list.files(pattern = "^hfhome_.*[.]tar[.]gz$"))
+})
+r_cmd("check", "--no-manual", paste0("--output=", check_dir), tarball)
+
+check_log <- readLines(file.path(check_dir, "hfhome.Rcheck",
+                                 "00check.log"))
+item <- cumsum(grepl("^\\* ", check_log))
+flagged <- unique(item[grepl("[.]{3} (NOTE|WARNING|ERROR)$",
+                             check_log)])
+check_status <- grep("^Status:", check_log, value = TRUE)
+cat(check_log[item %in% flagged], check_status, sep = "\n")
 ```
 
-The warning above is deliberately left in to show what the check
-is for. It would have caught a `@param` line typed for the wrong
-argument name, which no amount of careful reading of the function
-body would catch. `R CMD check` also verifies that every package
-named after `::` in `R/` is declared in `Imports:` and that the
-examples run without error. It verifies that the `NAMESPACE`
-matches what `roxygen2` wrote, and that the package installs
-cleanly in a fresh session. It is the same check CRAN runs on
+```{r}
+#| label: zzcollab-diy-check-guard
+#| include: false
+# The sentences 'ten lines of plain text' and 'The check passes
+# everything but one NOTE ... no visible binding for global
+# variable' depend on this; stop the render if either changes.
+stopifnot(
+  length(knitr::knit_code$get("zzcollab-diy-description")) == 10,
+  # platforms can add NOTEs of their own; require no ERROR or WARNING
+  grepl("^Status: .*NOTE", check_status),
+  !grepl("ERROR|WARNING", check_status),
+  any(grepl("no visible binding for global variable", check_log)),
+  any(grepl("ascertained event_30d", check_log, fixed = TRUE))
+)
+```
+
+The check passes everything but one NOTE. Inside
+`dplyr::mutate()`, `ascertained` and `event_30d` are columns of the
+data frame, but R's static code analysis sees two names that are
+defined nowhere in the function or the package, and reports each as
+having 'no visible binding for global variable'. Every package that
+uses `dplyr` with bare column names meets this NOTE. There are two
+standard remedies. The first names the columns through the data
+pronoun, `.data$ascertained` and `.data$event_30d`, with
+`#' @importFrom dplyr .data` in the roxygen block so that
+`NAMESPACE` imports the pronoun. The second declares the names once
+in a package file, `utils::globalVariables(c("ascertained",
+"event_30d"))`, which silences the NOTE for the whole package and
+so also hides a genuine typo in a column name. The first is the
+safer default.
+
+A `@param` line typed for the wrong argument name would have
+failed the `checking Rd \usage sections` step instead, with a
+WARNING that lists the documented arguments not in the usage and
+the undocumented ones. No amount of careful reading of the function
+body would catch that mismatch. `R CMD check` also verifies that
+every package named after `::` in `R/` is declared in `Imports:`,
+that the examples run without error, and that the package installs
+cleanly into a fresh library. It is the same check CRAN runs on
 every submission. It is available to any package whether or not
 the package is ever submitted.
 

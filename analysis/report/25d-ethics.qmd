@@ -422,6 +422,15 @@ causal claims the design does not license. The search finds
 candidates, and you decide. That division of labor is the right
 one for a model too.
 
+```{r}
+#| label: ethics-flag-guard
+#| include: false
+# 'The first flagged sentence ... The second and third' (and the
+# fourth unflagged) depends on this.
+stopifnot(identical(flag_causal(discussion)$flagged,
+                    c(TRUE, TRUE, TRUE, FALSE)))
+```
+
 ::: {.callout-important title='LLM prompt'}
 > **Context.** Below is the discussion section of an observational
 > cohort study, and one sentence describing its design (volunteer
@@ -610,6 +619,19 @@ It suggests a difference the data do not contain, without
 printing a single incorrect value. There are three standard
 distortions.
 
+```{r}
+#| label: ethics-truncated-guard
+#| include: false
+# The caption's 'begins the axis at 71' and 'fills the panel', the
+# alt text's 'almost the same height' (panel A) and 'towers' (panel
+# B), and 'suggests a difference the data do not contain' depend on
+# this.
+stopifnot(axis_floor == 71,
+          all(d$mean > axis_floor & d$mean < 75),
+          d$mean[2] / d$mean[1] < 1.05,
+          bar_ratio > 2)
+```
+
 **The truncated axis.** The rule is not 'always start at zero'.
 For many quantities zero is meaningless (body temperature,
 calendar year, pH), and forcing it wastes the panel. The rule is
@@ -661,6 +683,15 @@ treatment roughly triples the score, from a difference of
 `r round(diff(d$mean), 1)` points on a 100-point scale. The floor
 needed is only about a point below the control mean, which is how
 easily a default axis range produces the distortion.
+
+```{r}
+#| label: soln-25d-3-guard
+#| include: false
+# The typed means in '(74.1 - f) = 3(72.4 - f)' and 'about a point
+# below the control mean' depend on this.
+stopifnot(identical(d$mean, c(72.4, 74.1)),
+          abs((d$mean[1] - floor_3) - 1) < 0.5)
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -729,6 +760,16 @@ middle, where an analyst most wants guidance from the figure.
 difference, which answers the question actually asked.
 
 ```{r}
+#| label: ethics-overlap-guard
+#| include: false
+# 'The two intervals overlap', 'rejects at the 5% level', and 'about
+# 1 point' (singular) depend on this.
+overlap_width <- ci_tab["group_a", "upper"] - ci_tab["group_b", "lower"]
+stopifnot(overlap_width > 0, overlap_test$p.value < 0.05,
+          round(overlap_width, 1) == 1)
+```
+
+```{r}
 #| label: fig-overlap
 #| fig-cap: "Left: the two group means with their 95% intervals, which
 #|   overlap. Right: the 95% interval for the difference, which excludes
@@ -770,6 +811,16 @@ p_diff <- ggplot(diff, aes(mean, group)) +
   theme_minimal()
 
 p_means + p_diff
+```
+
+```{r}
+#| label: fig-overlap-guard
+#| include: false
+# The caption and alt text ('which overlap'; the difference interval
+# 'excludes zero') depend on this.
+stopifnot(means$upper[means$group == "A"] >
+            means$lower[means$group == "B"],
+          diff$lower > 0)
 ```
 
 The practical consequences are two. When you *report*, give the
@@ -820,6 +871,15 @@ The two per-group intervals overlap, the test rejects, and the
 interval for the difference excludes zero. Nothing here is
 contradictory; the three statements answer different questions.
 
+```{r}
+#| label: soln-25d-1-guard
+#| include: false
+# 'The two per-group intervals overlap, the test rejects, and the
+# interval for the difference excludes zero' depends on this.
+stopifnot(ci(g1)[2] > ci(g2)[1], tt$p.value < 0.05,
+          tt$conf.int[1] > 0)
+```
+
 The arithmetic explains the result and sets the window the delta
 above was chosen from. The standard error of one mean is
 $s/\sqrt{n}$. The standard error of the *difference* of two
@@ -835,6 +895,21 @@ Writing $c \approx 2$ for the critical value at $n = 60$:
 Any $\delta$ between those two bounds gives both at once, and with
 $s = 6$ and $n = 60$ the window is roughly 2.19 to 3.10. The value
 2.63 sits in the middle of it.
+
+```{r}
+#| label: soln-25d-1-window-guard
+#| include: false
+# The typed bounds (4.0, 2.83, 2.19, 3.10) and '2.63 sits in the
+# middle' depend on this.
+crit <- qt(0.975, n - 1)
+se_mean <- 6 / sqrt(n)
+window <- c(crit * sqrt(2) * se_mean, 2 * crit * se_mean)
+stopifnot(abs(2 * crit - 4.0) < 0.05,
+          abs(crit * sqrt(2) - 2.83) < 0.005,
+          abs(window[1] - 2.19) < 0.005,
+          abs(window[2] - 3.10) < 0.005,
+          abs(2.63 - mean(window)) < 0.05)
+```
 
 **The largest overlap you can achieve** is at the lower edge, where
 the test only just rejects:
@@ -859,14 +934,31 @@ sweep
 Every row here rejects, so read the *first*: at
 $\delta = `r sweep[1, "delta"]`$ the test gives
 $p = `r sweep[1, "p"]`$ and the intervals still overlap by
-`r round(sweep[1, "overlap"], 2)` units. That is the widest
-overlap compatible with significance in this design. Reducing
-$\delta$ further loses the rejection. Going the other way, the
+`r round(sweep[1, "overlap"], 2)` units. That is close to the
+widest overlap compatible with significance in this design:
+at $\delta = 2.1$ the test no longer rejects. Going the other way, the
 overlap shrinks steadily and turns negative by
 $\delta = `r sweep[nrow(sweep), "delta"]`$, where the intervals
 have separated. The sweep also confirms the bounds computed
 above. The lower edge sits just under 2.2 and the upper just
 over 3.0, against the predicted 2.19 and 3.10.
+
+```{r}
+#| label: soln-25d-1b-guard
+#| include: false
+# 'Every row here rejects', 'close to the widest overlap' (within
+# 0.1 of the overlap at 2.1, where the test no longer rejects),
+# 'shrinks steadily and turns negative', and the edges 'just under
+# 2.2' and 'just over 3.0' depend on this.
+at_21 <- overlap_at(2.1)
+k <- nrow(sweep)
+stopifnot(all(sweep[, "p"] < 0.05),
+          at_21[["p"]] > 0.05,
+          at_21[["overlap"]] - sweep[1, "overlap"] < 0.11,
+          all(base::diff(sweep[, "overlap"]) < 0),
+          sweep[k, "overlap"] < 0, sweep[k - 1, "overlap"] > 0,
+          sweep[k - 1, "delta"] == 3.0)
+```
 
 Reading significance off the overlap on the left-hand panel of
 @fig-overlap is therefore not a conservative approximation. It is a
@@ -1012,6 +1104,29 @@ so only just, because it holds about half the trial. The honest
 report gives the composition and says that the trial was not
 designed to estimate effects by race. It names the groups too
 small to examine, rather than reporting 'no difference' in each.
+
+```{r}
+#| label: soln-25d-5-guard
+#| include: false
+# 'The smallest groups' hold the largest half-width, 'an overall
+# effect of a few points' (judged as 1 to 5), 'Only the largest
+# group ... below the 5-point reduction', 'only just' (above 4), and
+# 'about half the trial' (within 10 points of 50%) depend on this.
+overall <- hf |>
+  filter(ascertained) |>
+  group_by(arm) |>
+  summarize(p = mean(event_30d), .groups = "drop")
+overall_rd <- 100 * (overall$p[overall$arm == "Usual care"] -
+                       overall$p[overall$arm == "Home health"])
+largest <- nrow(by_race)
+stopifnot(which.max(by_race$half_width) %in% 1:2,
+          overall_rd > 1, overall_rd < 5,
+          all(by_race$half_width[-largest] > 5),
+          by_race$half_width[largest] < 5,
+          by_race$half_width[largest] > 4,
+          abs(by_race$patients[largest] / sum(by_race$patients) -
+                0.5) < 0.1)
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -1106,6 +1221,19 @@ Panel A says 'home health cut readmissions sharply'; panel B says
 print no false number. Panel A commits two of this chapter's
 failures at once: a truncated length encoding, and a pair of arm
 estimates shown without the contrast that is the estimand.
+
+```{r}
+#| label: soln-25d-6-guard
+#| include: false
+# The alt text's 'usual-care bar is much taller' (judged as more
+# than twice the height above the 20% floor) and 'crosses a solid
+# line at zero and extends past a dashed line at 5', and panel B's
+# 'cannot distinguish no effect from a reduction', depend on this.
+bar_height <- 100 * arm_risk$risk - 20
+stopifnot(all(100 * arm_risk$risk > 20 & 100 * arm_risk$risk < 24.5),
+          bar_height[1] / bar_height[2] > 2,
+          rd_tab$lower < 0, rd_tab$upper > 5)
+```
 :::
 
 ## Cheat sheet

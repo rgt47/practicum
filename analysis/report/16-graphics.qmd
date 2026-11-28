@@ -216,6 +216,32 @@ fmt <- \(x) format(round(x), big.mark = ",")
 reduced <- bnp_summary |> filter(ef_stratum == "Reduced EF")
 ```
 
+```{r}
+#| label: graphics-opening-guard
+#| include: false
+# The opening paragraph, the figure caption, and the density bullet
+# below depend on this: the reduced-EF mean is higher, the spread is
+# nearly (under) three orders of magnitude, the mean sits well above
+# the median, the interquartile ranges overlap, 2,432 values, and
+# about 1,200 per stratum.
+local({
+  preserved <- bnp_summary |> filter(ef_stratum == "Preserved EF")
+  iqr <- bnp_discharge |>
+    summarize(q1 = quantile(value, 0.25), q3 = quantile(value, 0.75),
+              .by = ef_stratum)
+  spread <- log10(max(bnp_discharge$value) / min(bnp_discharge$value))
+  per_stratum <- table(bnp_discharge$ef_stratum)
+  stopifnot(
+    reduced$mean > preserved$mean,
+    spread >= 2.5, spread < 3,
+    all(bnp_summary$mean > 1.25 * bnp_summary$median),
+    max(iqr$q1) < min(iqr$q3),
+    nrow(bnp_discharge) == 2432,
+    all(abs(per_stratum - 1200) < 50)
+  )
+})
+```
+
 Panel A reports two numbers per group. The reduced-EF bar is a mean
 of `r fmt(reduced$mean)` pg/mL; the median reduced-EF patient is at
 `r fmt(reduced$median)`, and the values run from
@@ -301,6 +327,26 @@ ggplot(creatinine, aes(arm, value)) +
   labs(x = NULL, y = "Creatinine at discharge (mg/dL)")
 ```
 
+```{r}
+#| label: soln-16-1-guard
+#| include: false
+# The sentences 'The arms look alike' and 'spans a far narrower
+# range than NT-proBNP' depend on this; stop the render if they
+# change.
+local({
+  creat <- creatinine |>
+    summarize(median = median(value), q1 = quantile(value, 0.25),
+              q3 = quantile(value, 0.75), .by = arm)
+  creat_span <- max(creatinine$value) / min(creatinine$value)
+  bnp_span <- max(bnp_discharge$value) / min(bnp_discharge$value)
+  stopifnot(
+    diff(range(creat$median)) < 0.05,
+    diff(range(creat$q1)) < 0.05, diff(range(creat$q3)) < 0.05,
+    creat_span < bnp_span / 10
+  )
+})
+```
+
 The arms look alike, as randomization intends. Creatinine is
 right-skewed but spans a far narrower range than NT-proBNP, so a
 linear scale shows the bulk of the data. A log scale is a choice
@@ -335,6 +381,28 @@ p_lines <- ggplot(bnp, aes(visit, value)) +
 p_lines
 ```
 
+```{r}
+#| label: graphics-spaghetti-guard
+#| include: false
+# 'patients move in both directions, and the spread between patients
+# is far larger than any change over 30 days' (read as: the
+# between-patient range of log10 NT-proBNP at each visit is at
+# least three times the largest within-patient change), and the alt
+# text's 'about three orders of magnitude' at each visit.
+local({
+  change <- bnp |>
+    filter(n() == 2, .by = patient_id) |>
+    summarize(d = diff(log10(value[order(visit)])), .by = patient_id)
+  spread <- bnp |>
+    summarize(orders = log10(max(value) / min(value)), .by = visit)
+  stopifnot(
+    any(change$d > 0), any(change$d < 0),
+    all(spread$orders > 3 * max(abs(change$d))),
+    all(spread$orders >= 2.5), all(spread$orders < 3.5)
+  )
+})
+```
+
 The individual lines show what a plot of means alone would hide:
 patients move in both directions, and the spread between patients
 is far larger than any change over 30 days. At this density each
@@ -365,6 +433,28 @@ p_summary <- p_lines +
                position = dodge) +
   scale_color_arm(name = NULL)
 p_summary
+```
+
+```{r}
+#| label: graphics-summary-guard
+#| include: false
+# The alt text here and in the worked example says each arm's
+# geometric mean falls from discharge to day 30 and the two arms'
+# intervals overlap at both visits; the Check below starts from
+# the overlap at day 30.
+local({
+  gm <- bnp |>
+    summarize(m = mean(log10(value)),
+              half = 1.96 * sd(log10(value)) / sqrt(n()),
+              .by = c(arm, visit)) |>
+    mutate(lower = m - half, upper = m + half)
+  falls <- gm |>
+    summarize(falls = m[visit == "Day 30"] < m[visit == "Discharge"],
+              .by = arm)
+  overlap <- gm |>
+    summarize(overlap = max(lower) < min(upper), .by = visit)
+  stopifnot(all(falls$falls), all(overlap$overlap))
+})
 ```
 
 `scale_y_log10()` transforms the data *before* the statistics are
@@ -406,6 +496,21 @@ bnp_discharge |>
            bnp$patient_id[bnp$visit == "Day 30"]) |>
   summarize(n = n(), geometric_mean = exp(mean(log(value))),
             .by = seen_day_30)
+```
+
+```{r}
+#| label: graphics-attrition-guard
+#| include: false
+# 'the patients who missed the visit started only slightly higher'
+# (read as: higher, by less than 10 percent in geometric mean).
+local({
+  started <- bnp_discharge |>
+    mutate(seen = patient_id %in%
+             bnp$patient_id[bnp$visit == "Day 30"]) |>
+    summarize(g = exp(mean(log(value))), .by = seen)
+  ratio <- started$g[!started$seen] / started$g[started$seen]
+  stopifnot(ratio > 1, ratio < 1.1)
+})
 ```
 
 Patients readmitted or dead before day 30 have no clinic visit, so
@@ -478,6 +583,19 @@ completers |> distinct(patient_id, arm) |> count(arm)
 p_summary + completers
 ```
 
+```{r}
+#| label: soln-16-3-guard
+#| include: false
+# 'the completers' trajectory is close to the full version' (read
+# as: every arm-by-visit geometric mean within 5 percent).
+local({
+  gm <- \(d) d |>
+    summarize(g = exp(mean(log(value))), .by = c(arm, visit)) |>
+    arrange(arm, visit)
+  stopifnot(all(abs(gm(completers)$g / gm(bnp)$g - 1) < 0.05))
+})
+```
+
 Adding a data frame to a plot with `+` replaces its data and keeps
 every layer.[^plus-data] Here the completers' trajectory is close
 to the full version. This is consistent with the small difference
@@ -529,6 +647,30 @@ different questions (@tbl-facet-patchwork).
 #| fig-width: 7
 #| fig-height: 3.8
 p_summary + facet_wrap(vars(ef_stratum))
+```
+
+```{r}
+#| label: graphics-facets-guard
+#| include: false
+# The alt text: the reduced-EF panel sits higher, and within each
+# panel the arms' intervals overlap at both visits.
+local({
+  gm <- bnp |>
+    summarize(m = mean(log10(value)),
+              half = 1.96 * sd(log10(value)) / sqrt(n()),
+              .by = c(ef_stratum, arm, visit)) |>
+    mutate(lower = m - half, upper = m + half)
+  overlap <- gm |>
+    summarize(overlap = max(lower) < min(upper),
+              .by = c(ef_stratum, visit))
+  higher <- gm |>
+    summarize(m = mean(m), .by = ef_stratum)
+  stopifnot(
+    all(overlap$overlap),
+    higher$m[higher$ef_stratum == "Reduced EF"] >
+      higher$m[higher$ef_stratum == "Preserved EF"]
+  )
+})
 ```
 
 ### Patchwork: different views in one figure
@@ -659,6 +801,19 @@ round(color_distance(arm_colors), 1)
 round(color_distance(c("#D62728", "#2CA02C")), 1)
 ```
 
+```{r}
+#| label: graphics-cvd-guard
+#| include: false
+# 'The arm colors stay far apart under every simulation' (read as:
+# at least 20 units) and the red-green pair 'becomes nearly
+# indistinguishable under deuteranopia' (under 10 units).
+local({
+  arms <- color_distance(arm_colors)
+  red_green <- color_distance(c("#D62728", "#2CA02C"))
+  stopifnot(all(arms >= 20), red_green[["deutan"]] < 10)
+})
+```
+
 The numbers are CIEDE2000 color differences, on which a difference
 of a few units is near the limit of perception. The arm colors stay
 far apart under every simulation. The familiar red and green pair,
@@ -703,6 +858,13 @@ actual <- dim(png::readPNG(png_path))[1:2]
 expected
 actual
 stopifnot(all(abs(actual - expected) <= 1))
+```
+
+```{r}
+#| label: soln-16-5-guard
+#| include: false
+# The sentence '85 mm at 300 dpi is about 1,004 pixels wide'.
+stopifnot(expected[["width"]] == 1004)
 ```
 
 Pixels are millimeters divided by 25.4, times the dpi, so 85 mm
@@ -1005,6 +1167,25 @@ each visit must appear in that visit's label. Discharge shows every
 randomized patient in each arm, and day 30 fewer.
 :::
 
+```{r}
+#| label: graphics-checklist-guard
+#| include: false
+# 'Discharge shows every randomized patient in each arm, and day 30
+# fewer', and the Theme row of the checklist: 'the orange falls
+# below 3:1 against white'.
+local({
+  n_rand <- randomization |> count(arm)
+  discharge <- counted |> filter(visit == "Discharge")
+  day_30 <- counted |> filter(visit == "Day 30")
+  stopifnot(
+    identical(discharge$n[match(n_rand$arm, discharge$arm)],
+              n_rand$n),
+    all(day_30$n < discharge$n[match(day_30$arm, discharge$arm)]),
+    arm_contrast[["Usual care"]] < 3
+  )
+})
+```
+
 Every figure in a report should pass the six checks in
 @tbl-figure-checklist, which collect this chapter's judgments.
 
@@ -1053,6 +1234,13 @@ in the trial rather than a change in anyone's value. Its runnable
 example takes about 21 seconds, longer than the figures in this
 chapter, because it fits each panel's interval itself rather than
 reusing one already computed.
+
+```{r}
+#| label: graphics-zzlongplot-guard
+#| include: false
+# 'With over a thousand patients per arm'.
+stopifnot(all(table(randomization$arm) > 1000))
+```
 
 ```r
 bnp |>
@@ -1162,6 +1350,24 @@ creatinine_long |> count(visit, arm)
 
 plot_trajectory(creatinine_long) +
   scale_y_continuous(name = "Creatinine (mg/dL)")
+```
+
+```{r}
+#| label: soln-16-6-guard
+#| include: false
+# 'far fewer usual-care patients at the home-health visit' (alt
+# text), 'Home-health visits happen mostly in the home-health arm'
+# (read as: usual care under a tenth of the home-health count), and
+# 'A patient with several home-health visits also contributes
+# several values' (more rows than patients at that visit).
+local({
+  home <- creatinine_long |> filter(visit == "Home health")
+  by_arm <- table(home$arm)
+  stopifnot(
+    by_arm[["Usual care"]] < 0.1 * by_arm[["Home health"]],
+    nrow(home) > n_distinct(home$patient_id)
+  )
+})
 ```
 
 The function needed no change, which is the benefit of writing it

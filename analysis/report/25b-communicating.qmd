@@ -236,6 +236,16 @@ ci <- setNames(quantile(std_boot, c(0.025, 0.975), names = FALSE),
 round(c(estimate = diff, ci), 1)
 ```
 
+```{r}
+#| label: comm-opening-guard
+#| include: false
+# The opening paragraph ('a small harm to a benefit larger than the
+# one it was designed to detect'; 'fell by two and a half points')
+# comes before the estimate exists, so its guard sits here.
+stopifnot(ci[["lower"]] < 0, ci[["lower"]] > -design_diff,
+          ci[["upper"]] > design_diff, abs(diff - 2.5) < 0.25)
+```
+
 Every HF-HOME result this chapter reports, in the memo and the
 responses to reviewers, is this standardized estimate. Under
 randomization the complete-case difference targets the same
@@ -267,6 +277,14 @@ health (95% confidence interval [CI] `r sprintf("%.1f", ci[1])`
 to `r sprintf("%.1f", ci[2])`), which is consistent both with no
 effect and with the `r design_diff`-point reduction the trial was
 designed to detect.'
+
+```{r}
+#| label: comm-arc-guard
+#| include: false
+# The sentence 'percentage points lower ... consistent both with no
+# effect and with the design reduction' depends on this.
+stopifnot(diff > 0, ci[["lower"]] < 0, ci[["upper"]] > design_diff)
+```
 
 Three sentences, and the audience knows what you did, why, and
 what you found. Everything else in the talk or the memo supports
@@ -398,6 +416,18 @@ ggplot(patterns,
   theme_minimal()
 ```
 
+```{r}
+#| label: comm-patterns-fig-guard
+#| include: false
+# The caption's 'plus or minus 5 points' and the alt text ('axis from
+# about -8 to 11'; HF-HOME 'straddles zero and extends past the
+# dashed line at 5') depend on this.
+stopifnot(isTRUE(all.equal(design_diff, 5)),
+          ci[["lower"]] < 0, ci[["upper"]] > design_diff,
+          abs(min(patterns$lower) - (-8)) < 1,
+          abs(max(patterns$upper) - 11) < 1)
+```
+
 | Pattern | Where the interval sits | What you may claim |
 |---|---|---|
 | Precise null | Inside $(-\text{MCID}, \text{MCID})$, including zero | No effect of clinically meaningful size; a real, publishable finding |
@@ -428,6 +458,15 @@ significant (p = `r sprintf("%.2f", p_value)`)'. That sentence
 tells the reader nothing about whether the study was
 informative, and it would read the same for a precise null.
 
+```{r}
+#| label: comm-rules-out-guard
+#| include: false
+# 'It cannot rule out no effect, and it cannot rule out the
+# design reduction' and 'not statistically significant' depend on this.
+stopifnot(ci[["lower"]] < 0, ci[["upper"]] > design_diff,
+          p_value > 0.05)
+```
+
 ### An inconclusive result is not a failed study
 
 Consider a trial that enrolled half its target and produced an
@@ -439,11 +478,30 @@ evaluable patients the SAP required
 (`r format(rates$n_obs[1], big.mark = ",")` and
 `r format(rates$n_obs[2], big.mark = ",")`), and the interval is
 about as narrow as the design promised. The observed reduction is
-about half the planned one, and a trial with 80% power misses an
+about half the planned one, and a trial with
+`r 100 * sap$power`% power misses an
 effect of the planned size one time in five. Its result is a
 properly sized estimate that happens to straddle the line. It
 will be worth more in a future meta-analysis than in a
 'negative' headline.
+
+```{r}
+#| label: comm-sized-guard
+#| include: false
+# 'Both arms reached', 'about as narrow as the design promised'
+# (the 95% width at n_eval per arm under the design risks), 'about
+# half the planned one', 'one time in five', and 'straddle the
+# line' depend on this.
+design_se <- sqrt((sap$p_usual * (1 - sap$p_usual) +
+                     sap$p_home * (1 - sap$p_home)) / n_eval)
+design_width <- 100 * 2 * qnorm(0.975) * design_se
+stopifnot(all(rates$n_obs >= n_eval),
+          abs(unname(ci[["upper"]] - ci[["lower"]]) / design_width -
+                1) < 0.1,
+          abs(diff / design_diff - 0.5) < 0.1,
+          sap$power == 0.8,
+          ci[["lower"]] < 0, ci[["upper"]] > 0)
+```
 
 ::: {.callout-warning title='Pitfall'}
 **'No significant difference' becomes 'no difference' in the
@@ -485,6 +543,18 @@ ex <- tibble(
   mutate(mcid_5 = classify_interval(lower, upper, 5),
          mcid_2 = classify_interval(lower, upper, 2))
 ex
+```
+
+```{r}
+#| label: soln-25b-1-guard
+#| include: false
+# The classifications stated in the next paragraph depend on this.
+stopifnot(
+  identical(ex$mcid_5, c("Precise null", "Benefit", "Inconclusive",
+                         "Precise null")),
+  identical(ex$mcid_2, c("Inconclusive", "Benefit", "Inconclusive",
+                         "Inconclusive"))
+)
 ```
 
 Intervals (a) and (d) are precise nulls against an MCID of 5 and
@@ -642,6 +712,26 @@ ggplot(grid, aes(delta_usual, delta_home, fill = conclusion)) +
   theme_minimal()
 ```
 
+```{r}
+#| label: comm-tipping-guard
+#| include: false
+# The text's 'varied independently from 0.5 to 2' and '2,000
+# bootstrap resamples', and the alt text's 'seven-by-seven grid',
+# benefit tiles forming 'a triangle in the bottom-right corner', and
+# 'every other tile ... is inconclusive', depend on this.
+grid_steps <- seq(0.5, 2, by = 0.25)
+corner_closed <- vapply(seq_len(nrow(benefit)), \(k) {
+  all(grid$conclusion[grid$delta_usual >= benefit$delta_usual[k] &
+                        grid$delta_home <= benefit$delta_home[k]] ==
+        "Benefit")
+}, logical(1))
+stopifnot(identical(sort(unique(grid$delta_usual)), grid_steps),
+          identical(sort(unique(grid$delta_home)), grid_steps),
+          length(grid_steps) == 7, nrow(grid) == 49,
+          ncol(boot) == 2000,
+          n_harm == 0, all(corner_closed))
+```
+
 ### Reading the grid
 
 The cell at (1, 1) is the primary analysis, and it is
@@ -660,6 +750,18 @@ usual-care patients, against the
 and the `r sprintf("%.0f%%", 100 * rates$rate[1])` observed among
 ascertained usual-care patients. The number of combinations that
 conclude harm is `r n_harm`.
+
+```{r}
+#| label: comm-grid-guard
+#| include: false
+# 'exceeds ... by at least', 'markedly worse' (judged here as a gap
+# of at least 0.5 in delta and a risk multiplier of at least 1.5),
+# and 'Benefit then requires' (a benefit cell exists at delta_H = 1)
+# depend on this.
+stopifnot(nrow(benefit) > 0, min_gap >= 0.5,
+          any(benefit$delta_home == 1), is.finite(tip_usual),
+          tip_usual >= 1.5, tip_risk > mar_risk)
+```
 
 That is the paragraph the memo and the paper need. It is
 followed by one sentence of clinical judgment that no grid
@@ -757,6 +859,15 @@ unascertained usual-care patients had a mean 30-day risk of
 their covariates, while unascertained home-health patients fared
 as predicted'. Writing the risk, not $\delta$, is what lets a clinician
 judge plausibility.
+
+```{r}
+#| label: soln-25b-2-guard
+#| include: false
+# 'No combination with delta_U = 1 concludes benefit' and 'does not
+# move the interval off zero' depend on this.
+stopifnot(all(grid$conclusion[grid$delta_usual == 1] ==
+                "Inconclusive"))
+```
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -852,10 +963,17 @@ the principal threat in four sentences.
 # this result; stop the render if a data correction changes it.
 # The supportive complete-case difference must classify as the
 # primary does, or the chapter's claim that they agree is false.
+# Both memos say the estimate is a reduction whose interval holds
+# no effect and the design reduction; the first says 'not
+# statistically significant'; the second says each benefit cell
+# needs usual-care patients to fare worse.
 stopifnot(pattern == "Inconclusive", n_harm == 0,
           all(rates$n_obs >= n_eval),
           classify_interval(cc[["lower"]], cc[["upper"]],
-                            design_diff) == pattern)
+                            design_diff) == pattern,
+          diff > 0, ci[["lower"]] < 0, ci[["upper"]] > design_diff,
+          p_value > 0.05,
+          all(benefit$delta_usual > benefit$delta_home))
 ```
 
 > **To:** Dr. X, Cardiology
@@ -1030,6 +1148,14 @@ cannot tell which' states the point. The figure beneath it is
 the evidence for the title. A listener who reads only the titles
 should get the argument.
 
+```{r}
+#| label: comm-talk-guard
+#| include: false
+# The slide title 'between no effect and a reduction; the trial
+# cannot tell which' depends on this.
+stopifnot(ci[["lower"]] < 0, ci[["upper"]] > 0)
+```
+
 **Show the estimate with its uncertainty, once, and large.** For
 HF-HOME that is the inconclusive row of @fig-comm-patterns on its
 own: the point and interval, a line at zero, and the design
@@ -1064,6 +1190,14 @@ as if `r sprintf("%.1f", diff)` points were the effect, when any value
 from `r sprintf("%.1f", ci[1])` to `r sprintf("%.1f", ci[2])` is
 consistent with the data. A point-and-interval plot against zero
 and the design difference fixes both.
+
+```{r}
+#| label: comm-talk-check-guard
+#| include: false
+# 'A bar from zero to the estimate' and 'the title claims a
+# reduction the interval does not establish' depend on this.
+stopifnot(diff > 0, ci[["lower"]] < 0)
+```
 :::
 
 ### A plain-language summary
@@ -1093,6 +1227,14 @@ uncertainty. Writing this summary after the memo, not before,
 keeps it accurate. The memo already states what the interval
 licenses. The plain-language version translates that sentence
 rather than re-deriving it from the raw numbers.
+
+```{r}
+#| label: comm-lay-guard
+#| include: false
+# The summary's 'did not find a clear difference' and 'could not
+# rule out a real benefit' depend on this.
+stopifnot(ci[["lower"]] < 0, ci[["upper"]] > design_diff)
+```
 
 ## Publication and submission tables {#sec-communicating-table1}
 
@@ -1488,6 +1630,17 @@ round(c(z = z_int, p = p_int), 2)
 > fixed horizon rather than a hazard ratio. We have added a
 > sentence to the Methods (p. 7) making the estimand explicit.
 
+```{r}
+#| label: comm-responses-guard
+#| include: false
+# Comment 2.4's 'includes the design reduction ... do not exclude a
+# clinically important benefit', and the table row 'The interval
+# includes the planned effect', depend on this. Comment 1.3's
+# claims are asserted in comm-sensitivity-verify and
+# comm-memo-guard.
+stopifnot(ci[["lower"]] < 0, ci[["upper"]] > design_diff)
+```
+
 @tbl-comm-responses summarizes the four postures. None is
 defensive, and each tells the editor where to look.
 
@@ -1727,6 +1880,17 @@ averaging is therefore always over the full randomized
 population, as the SAP specifies. The
 `relationship` and `unmatched` arguments are what make the
 four-file join safe to trust without inspection.
+
+```{r}
+#| label: soln-25b-5-guard
+#| include: false
+# 'is close to it' (judged here as within a quarter point) and 'its
+# interval classifies the same way' depend on this.
+stopifnot(abs(cc[["estimate"]] - std_est) < 0.25,
+          classify_interval(cc[["lower"]], cc[["upper"]],
+                            design_diff) ==
+            classify_interval(std_ci[[1]], std_ci[[2]], design_diff))
+```
 :::
 
 ## Cheat sheet
@@ -1792,3 +1956,11 @@ four-file join safe to trust without inspection.
    (@sec-renv, @sec-docker), so that the re-run six months later
    produces the published numbers rather than subtly different
    ones you then have to explain.
+
+```{r}
+#| label: comm-quiz-guard
+#| include: false
+# Answer 2's 'When the interval includes important effects, as
+# HF-HOME's does' depends on this.
+stopifnot(ci[["upper"]] > design_diff)
+```

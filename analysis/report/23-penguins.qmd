@@ -215,6 +215,26 @@ vis_miss(penguins)
 miss_var_summary(penguins)
 ```
 
+```{r}
+#| label: penguins-miss-guard
+#| include: false
+# 'Missingness is mostly in sex' (more missing cells than every
+# other column together), 'Two rows are missing all four morphology
+# measurements', and the LLM prompt's '344 rows' and 'missing in 11
+# rows'.
+local({
+  morph <- c("bill_length_mm", "bill_depth_mm", "flipper_length_mm",
+             "body_mass_g")
+  n_miss <- colSums(is.na(penguins))
+  stopifnot(
+    n_miss[["sex"]] > sum(n_miss[names(n_miss) != "sex"]),
+    sum(rowSums(is.na(penguins[morph])) == length(morph)) == 2,
+    nrow(penguins) == 344,
+    n_miss[["sex"]] == 11
+  )
+})
+```
+
 Missingness is mostly in `sex`
 (`r sum(is.na(penguins$sex))` rows,
 `r round(100 * mean(is.na(penguins$sex)), 1)`%). Two rows are
@@ -291,6 +311,20 @@ analyses use $n = `r nrow(penguins_clean)`$. The
 `r sum(is.na(penguins_clean$sex))` further rows missing only `sex`
 stay in, and Table 1 reports their `sex` as missing.
 
+```{r}
+#| label: penguins-naomit-guard
+#| include: false
+# The Pitfall below: dropping every incomplete row makes 'the
+# coefficients shift only slightly on this dataset' (read as: no
+# slope or species coefficient moves by more than 10 percent).
+local({
+  model_formula <- body_mass_g ~ flipper_length_mm + species
+  b_named <- coef(lm(model_formula, data = penguins_clean))[-1]
+  b_all <- coef(lm(model_formula, data = na.omit(penguins)))[-1]
+  stopifnot(all(abs(b_all / b_named - 1) < 0.1))
+})
+```
+
 ::: {.callout-warning title='Pitfall'}
 **`na.omit()` drops rows the model does not need, and the model
 still fits.** `na.omit(penguins)` and `tidyr::drop_na(penguins)`
@@ -344,6 +378,21 @@ penguins_clean |>
   as_kable()
 ```
 
+```{r}
+#| label: penguins-table1-guard
+#| include: false
+# 'Adelies appear on all three islands, Chinstraps only on Dream,
+# and Gentoos only on Biscoe.'
+local({
+  by_island <- table(penguins_clean$island, penguins_clean$species) > 0
+  stopifnot(
+    all(by_island[, "Adelie"]),
+    identical(names(which(by_island[, "Chinstrap"])), "Dream"),
+    identical(names(which(by_island[, "Gentoo"])), "Biscoe")
+  )
+})
+```
+
 The table carries no row p-values. Table 1 describes the sample,
 and inference belongs to the model fitted below. The island rows
 show the design. Adelies appear on all three islands, Chinstraps
@@ -389,8 +438,38 @@ ggplot(penguins_clean,
   facet_wrap(~ island)
 ```
 
+```{r}
+#| label: penguins-scatter-guard
+#| include: false
+# The paragraph below: flipper length and body mass positively
+# associated within each species, moderately in Adelies (r under
+# 0.5) and more strongly in Chinstraps and Gentoos (r over 0.6);
+# Gentoos heaviest and longest-flippered; Adelies and Chinstraps
+# overlapping on mass (ranges overlap, means within 100 g).
+local({
+  by_species <- split(penguins_clean, penguins_clean$species)
+  r <- vapply(by_species,
+              \(d) cor(d$flipper_length_mm, d$body_mass_g), numeric(1))
+  mass <- tapply(penguins_clean$body_mass_g, penguins_clean$species,
+                 mean)
+  flipper <- tapply(penguins_clean$flipper_length_mm,
+                    penguins_clean$species, mean)
+  adelie <- range(by_species$Adelie$body_mass_g)
+  chinstrap <- range(by_species$Chinstrap$body_mass_g)
+  stopifnot(
+    r[["Adelie"]] > 0, r[["Adelie"]] < 0.5,
+    r[["Chinstrap"]] > 0.6, r[["Gentoo"]] > 0.6,
+    names(which.max(mass)) == "Gentoo",
+    names(which.max(flipper)) == "Gentoo",
+    adelie[1] < chinstrap[2], chinstrap[1] < adelie[2],
+    abs(mass[["Adelie"]] - mass[["Chinstrap"]]) < 100
+  )
+})
+```
+
 The plot shows three clusters by species, with flipper length and
-body mass strongly associated within each. Gentoos (Biscoe only)
+body mass positively associated within each, moderately in Adelies
+and more strongly in Chinstraps and Gentoos. Gentoos (Biscoe only)
 are the heaviest and longest-flippered. Adelies (all three
 islands) and Chinstraps (Dream only) overlap on mass and are
 distinguished by bill length instead. The structure suggests the
@@ -432,13 +511,38 @@ flip_span_year     <- round(span_of("flipper_length_mm", "year"))
 flip_span_species  <- round(span_of("flipper_length_mm", "species"))
 ```
 
+```{r}
+#| label: soln-23-2-guard
+#| include: false
+# 'The between-year differences are real but several times smaller,
+# about an order of magnitude smaller for mass' (species span over
+# three times the year span for both variables, and between 7 and
+# 15 times for mass), and 'Each species was sampled in every year in
+# roughly stable proportions' (every cell non-empty, each species'
+# share of a year's sample varying by under 10 points).
+local({
+  by_year <- table(penguins_clean$year, penguins_clean$species)
+  share <- prop.table(by_year, margin = 1)
+  mass_ratio <- span_of("body_mass_g", "species") /
+    span_of("body_mass_g", "year")
+  flip_ratio <- span_of("flipper_length_mm", "species") /
+    span_of("flipper_length_mm", "year")
+  stopifnot(
+    flip_ratio > 3, mass_ratio > 7, mass_ratio < 15,
+    all(by_year > 0),
+    all(apply(share, 2, \(s) diff(range(s))) < 0.10)
+  )
+})
+```
+
 The year-stratified table is unremarkable next to the species one.
 Mean body mass spans about `r mass_span_year` g across years.
 Across species it spans about
 `r format(mass_span_species, big.mark = ",")` g. Mean flipper
 length moves `r flip_span_year` mm by year against
 `r flip_span_species` mm by species. The between-year differences
-are real but an order of magnitude smaller. A Table 1 stratified
+are real but several times smaller, and for mass about an order of
+magnitude smaller. A Table 1 stratified
 by year would present them to the reader as though they were the
 structure of the data.
 
@@ -490,6 +594,23 @@ gentoo_gap <- round(
 )
 gentoo_coef <- round(coef(fit)[["speciesGentoo"]], -1)
 flipper_slope <- round(coef(fit)[["flipper_length_mm"]], 1)
+```
+
+```{r}
+#| label: penguins-species-gap-guard
+#| include: false
+# 'The speciesGentoo coefficient is ... a small fraction of that'
+# (under a quarter of the raw gap), 'Gentoos also have much longer
+# flippers', and 'The R^2 ... is respectable' (at least 0.7).
+local({
+  flipper <- tapply(penguins_clean$flipper_length_mm,
+                    penguins_clean$species, mean)
+  stopifnot(
+    gentoo_coef > 0, gentoo_coef < 0.25 * gentoo_gap,
+    flipper[["Gentoo"]] - flipper[["Adelie"]] > 20,
+    summary(fit)$r.squared >= 0.7
+  )
+})
 ```
 
 Every number in the paragraphs that follow is computed by the
@@ -551,8 +672,18 @@ resid_sd <- round(tapply(residuals(fit), penguins_clean$species, sd))
 #| label: penguins-diagnostics-verify
 #| include: false
 # the table calls the curvature real (p < 0.01) but small (the
-# residual SD falls by under 5 percent)
-stopifnot(quad_p < 0.01, quad_sd_drop < 5)
+# residual SD falls by under 5 percent); it also says 'No meaningful
+# departure from normality' (Shapiro-Wilk p above 0.05, at most
+# three standardized residuals beyond 3), 'Modest heteroscedasticity
+# by species' (largest species residual SD between 1.1 and 2 times
+# the smallest), and the largest Cook's distance is 'far below the
+# conventional 0.5' (under 0.1)
+stopifnot(quad_p < 0.01, quad_sd_drop < 5,
+          shapiro.test(residuals(fit))$p.value > 0.05,
+          n_big_resid <= 3,
+          max(resid_sd) / min(resid_sd) > 1.1,
+          max(resid_sd) / min(resid_sd) < 2,
+          cooks_max < 0.1)
 ```
 
 ```{r}
@@ -637,8 +768,10 @@ sex_gap <- round(diff(tapply(penguins_resid$resid,
 ```{r}
 #| label: penguins-resid-sex-verify
 #| include: false
-# males above females overall, and the gap is larger in Adelies and
-# Gentoos than in Chinstraps, as the text says
+# males above females overall, and the gap is large in Adelies and
+# Gentoos and small in Chinstraps (under a quarter of the smaller of
+# the other two), as the text says; the residuals 'pass for normal'
+# (Shapiro-Wilk p above 0.05)
 gap_by_species <- with(penguins_resid,
                        tapply(resid[sex == "male"], species[sex == "male"],
                               mean) -
@@ -646,7 +779,8 @@ gap_by_species <- with(penguins_resid,
                                 species[sex == "female"], mean))
 stopifnot(sex_gap > 0,
           gap_by_species[["Chinstrap"]] <
-            min(gap_by_species[c("Adelie", "Gentoo")]))
+            0.25 * min(gap_by_species[c("Adelie", "Gentoo")]),
+          shapiro.test(residuals(fit))$p.value > 0.05)
 ```
 
 Males sit on average `r sex_gap` g above females at the same
@@ -682,8 +816,16 @@ aic_drop <- AIC(fit) -
 ```{r}
 #| label: penguins-aic-verify
 #| include: false
-# 'favors the larger model clearly': relative likelihood below 0.05
-stopifnot(aic_drop > 0, exp(-aic_drop / 2) < 0.05)
+# 'favors the larger model clearly': relative likelihood below 0.05.
+# The paragraph also says 'three checks point to a richer model:
+# curvature, species-specific slopes, and sex', so assert all three
+# here: the quadratic term (p < 0.01), the interaction (AIC above),
+# and the residual gap between the sexes.
+stopifnot(aic_drop > 0, exp(-aic_drop / 2) < 0.05,
+          quad_p < 0.01, sex_gap > 0,
+          # 'adequate for describing the within-species slope': the
+          # curvature lowers the residual SD by under 5 percent
+          quad_sd_drop < 5)
 ```
 
 The main-effects model is adequate for describing the
@@ -802,6 +944,14 @@ tab
 round(sum(diag(tab)) / sum(tab), 3)
 ```
 
+```{r}
+#| label: soln-23-3-guard
+#| include: false
+# 'Every penguin is classified correctly' and 'An accuracy of
+# exactly 1'.
+stopifnot(sum(diag(tab)) == sum(tab))
+```
+
 Every penguin is classified correctly, which the scatter plot
 already implied. The three species separate cleanly in
 morphometric space.
@@ -882,6 +1032,14 @@ expect_true(ci[1] > 0,
             info = "the within-species association is positive")
 ```
 
+```{r}
+#| label: penguins-tests-counts-guard
+#| include: false
+# 'The expected counts (342 and 9)' restate computed values.
+stopifnot(nrow(penguins_clean) == 342,
+          sum(is.na(penguins_clean$sex)) == 9)
+```
+
 The expected counts (342 and 9) are written into the test on
 purpose. They are the denominator the methods section states, and
 the test exists to fail if a later change to the cleaning moves
@@ -914,6 +1072,15 @@ writeLines(mutant, mutant_file)
 mutant_results <- run_test_file(mutant_file, verbose = 0)
 stopifnot(any(!as.logical(mutant_results)))
 mutant_results
+```
+
+```{r}
+#| label: penguins-tests-mutant-guard
+#| include: false
+# 'The denominator and the kept-sex tests fail. The slope test
+# passes': exactly the first two of the six results fail.
+stopifnot(identical(as.logical(mutant_results),
+                    c(FALSE, FALSE, TRUE, TRUE, TRUE, TRUE)))
 ```
 
 The denominator and the kept-`sex` tests fail. The slope test
@@ -1127,6 +1294,13 @@ version, which is what a paper's citation needs.
   observational questions.
 
 ## Prerequisites answers {#sec-quiz-answers-23}
+
+```{r}
+#| label: penguins-missing-sex-guard
+#| include: false
+# answer 1 says sex is the most commonly missing variable
+stopifnot(names(which.max(colSums(is.na(penguins)))) == "sex")
+```
 
 1. `palmerpenguins::penguins` contains
    `r sum(!complete.cases(penguins))` rows with at least one

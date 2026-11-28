@@ -215,6 +215,23 @@ have done is not evidence. The trade-off is real, since
 pre-specification restricts flexibility. However, the flexibility
 it restricts was producing inflated false-positive rates anyway.
 
+```{r}
+#| label: sap-forking-guard
+#| include: false
+# The figure's '1,000 simulated trials' and alt text ('starts near
+# 0.05', 'rises steadily with each choice', 'several times higher at
+# four choices') and the Check below ('every one of the 16 analyses';
+# 'rises more slowly than 1 - 0.95^16') depend on this; stop the
+# render if it changes.
+guard_fp <- forking$false_positive
+stopifnot(ncol(pvals) == 1000,
+          nrow(pvals) == 16,
+          abs(guard_fp[1] - 0.05) < 0.01,
+          all(diff(guard_fp) > 0),
+          guard_fp[5] >= 3 * guard_fp[1],
+          guard_fp[5] < 1 - 0.95^16)
+```
+
 ::: {.callout-note collapse='true' title='Check'}
 **Question.** In the simulation, every one of the 16 analyses is a
 valid test at the 5% level. Why does the reported result not have a
@@ -339,6 +356,16 @@ stratum is defined by what a patient *would* experience, which
 randomization balances. A subset defined by what patients *did*
 experience is not balanced by anything.
 :::
+
+```{r}
+#| label: sap-estimand-receipt-guard
+#| include: false
+# The Pitfall's 'the result looks like a large effect' (unvisited
+# risk more than double the visited risk) depends on this; stop the
+# render if it changes.
+stopifnot(by_receipt$risk[!by_receipt$visit_7d] >
+            2 * by_receipt$risk[by_receipt$visit_7d])
+```
 
 ### Exercises
 
@@ -588,8 +615,9 @@ c(analyzed = ceiling(n_analyzed), enrolled = n_enrolled)
 > power to detect a standardized effect of 0.5 at a two-sided
 > $\alpha = 0.05$.
 
-A plan that says '64 per arm, assuming 10% attrition' and enrolls 64
-has assumed the attrition and then ignored it. If the assumptions
+A plan that says '`r ceiling(n_analyzed)` per arm, assuming 10%
+attrition' and enrolls `r ceiling(n_analyzed)` has assumed the
+attrition and then ignored it. If the assumptions
 are uncertain, show power across a range of sample sizes or effects,
 as @fig-sap-power does for HF-HOME, and choose the planned size with
 feasibility in view.
@@ -687,9 +715,10 @@ data.frame(
 
 An intracluster correlation of 0.02 sounds negligible, but it is
 not. With 20 patients per practice it inflates the required sample
-by 38%, because the design effect depends on $\rho$ and cluster
-size jointly. Doubling the cluster size to 40 would inflate it by
-78% instead. Recruiting more patients per practice therefore gives
+by `r round(100 * (deff - 1))`%, because the design effect depends
+on $\rho$ and cluster size jointly. Doubling the cluster size to 40
+would inflate it by `r round(100 * (2 * m - 1) * rho)`% instead.
+Recruiting more patients per practice therefore gives
 progressively less benefit.
 
 Two things belong in the SAP alongside this table. First, the
@@ -712,6 +741,14 @@ a 5-point reduction, 750 per arm falls well short of 80% power, as
 evidence of what someone believed, not of what the design delivers
 (Habit 10).
 :::
+
+```{r}
+#| label: sap-750-check-guard
+#| include: false
+# The Check's '750 per arm falls well short of 80% power' (more than
+# ten points short) depends on this; stop the render if it changes.
+stopifnot(power.prop.test(n = 750, p1 = 0.25, p2 = 0.20)$power < 0.70)
+```
 
 For a design these closed-form formulas do not cover, planning and
 reporting the result as a simulation study is the subject of
@@ -1123,6 +1160,19 @@ c(evaluable_per_arm  = n_eval,
 round(c(odds_ratio = or_hf, power_at_750 = power_750), 2)
 ```
 
+```{r}
+#| label: sap-hfhome-n-guard
+#| include: false
+# The four typed assumptions in the paragraph above (25% under usual
+# care, a 5-point reduction, 80% power, up to 10% unascertained)
+# depend on this; stop the render if the code stops matching them.
+stopifnot(isTRUE(all.equal(p_usual, 0.25)),
+          isTRUE(all.equal(p_usual - p_home, 0.05)),
+          isTRUE(all.equal(hf_design$power, 0.80)),
+          isTRUE(all.equal(hf_design$sig.level, 0.05)),
+          isTRUE(all.equal(missing_hf, 0.10)))
+```
+
 The last line is a warning about typed numbers. An earlier draft of
 this plan read '1500 (750 per arm) for 80% power to detect OR = 0.75
 at baseline rate 0.25'. At those rates 750 per arm gives
@@ -1159,6 +1209,31 @@ ggplot(power_curve, aes(n, power)) +
             angle = 90, hjust = 0, vjust = -0.5, size = 3) +
   labs(x = "Evaluable patients per arm", y = "Power") +
   theme_minimal()
+```
+
+```{r}
+#| label: sap-hfhome-power-guard
+#| include: false
+# The paragraph above ('OR = 0.75 at baseline rate 0.25' matches these
+# rates; '750 per arm gives ...% power, not 80%') and the figure's
+# caption and alt text ('falls well short of the 80% line'; 'the
+# computed requirement meets it'; 'about 0.4 at 400'; 'above 0.9 at
+# 1,600'; 'near 0.64'; 'about 1,094 per arm, where it crosses 0.80')
+# depend on this; stop the render if it changes.
+guard_ends <- power.prop.test(n = c(400, 1600), p1 = p_usual,
+                              p2 = p_home)$power
+guard_at <- function(n) {
+  power.prop.test(n = n, p1 = p_usual, p2 = p_home)$power
+}
+stopifnot(round(or_hf, 2) == 0.75,
+          round(100 * power_750) != 80,
+          power_750 < 0.70,
+          abs(power_750 - 0.64) < 0.005,
+          abs(guard_ends[1] - 0.4) < 0.05,
+          guard_ends[2] > 0.9,
+          n_eval == 1094,
+          guard_at(n_eval) >= 0.80,
+          guard_at(n_eval - 1) < 0.80)
 ```
 
 > **Title:** Statistical Analysis Plan for the
@@ -1511,6 +1586,7 @@ whether the plan can be carried out:
 > demographics, randomization, baseline, visit, laboratory,
 > medication, and 30-day outcome records, as CSV files of about
 > `r hf_mb` MB in total. As collected, the files contain PHI.
+> <!-- verdict-ok: descriptive plan text, no judgment of a number -->
 > Only de-identified data will be shared: participant-level
 > data de-identified by Expert Determination, so that day offsets
 > from discharge survive (@sec-deident), and summary data
@@ -1593,6 +1669,21 @@ every file that records a date does. These files cannot be
 deposited as they are. The plan's first element has to promise
 de-identified data, and the deposit has to be built from a
 release such as the one in @sec-deident-worked.
+
+```{r}
+#| label: federal-manifest-guard
+#| include: false
+# The sentence 'because every file that records a date does' (the
+# files with an identifier are exactly those with a date column)
+# depends on this; stop the render if it changes.
+guard_has_date <- vapply(files, \(f) {
+  cols <- names(readr::read_csv(file.path(hf_dir, f), n_max = 0,
+                                show_col_types = FALSE))
+  any(grepl("_date$", cols) | cols == "dob")
+}, logical(1))
+stopifnot(identical(unname(guard_has_date),
+                    unname(manifest$identifier_columns != "")))
+```
 :::
 
 ::: {.callout-important title='LLM prompt'}

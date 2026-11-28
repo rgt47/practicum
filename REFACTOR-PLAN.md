@@ -3679,6 +3679,74 @@ and states when the SAS blocks were run. Still untested in SAS:
 - Breslow ties;
 - log-log intervals.
 
+### 14.9 Phase M implementation record (2026-11-27)
+
+Branch `refactor/phase-m`. Four agents in separate worktrees worked
+from one brief, each on its own chapters. The lead made the merges,
+the shared files and the final full render.
+
+**Assertions.** 173 hidden guard chunks were added across 21
+chapters. Each sits beside a sentence that judges a computed number
+and stops the render if the number stops supporting it. Where a
+vague word had to become a threshold ('modest', 'about half',
+'markedly'), the guard's comment states the reading.
+
+**New check.** `tools/check-verdicts.R` runs as a pre-render step.
+It flags any paragraph that has inline R and a verdict word but no
+`stopifnot()` chunk within 40 lines. It found 4 such paragraphs at
+the end of the phase:
+
+- 2 were real gaps, in 06 and 23, and are now guarded;
+- 2 were false alarms and carry a `<!-- verdict-ok: reason -->`
+  marker.
+
+It catches a missing assertion, not one that tests the wrong thing.
+
+**Sentences rewritten because the output contradicted them.**
+
+- *17:* the missingness figure shows four body measurements, not
+  two. In the MI solution every standard error is smaller, not
+  'both directions'. `summary(pooled)$fmi` printed `NULL` under
+  mice 3.19, so the chunk now shows `pooled$pooled`.
+- *02c:* the small cell holds 3 patients, not 1, and the
+  disclosure sentence is softened to match. Site A has 700
+  patients, not 701.
+- *25d:* the 'widest overlap compatible with significance' is
+  only approximately so.
+- *23:* the within-species correlations are moderate in Adelie
+  penguins. For flipper length, the species span is 4.5 times the
+  year span, not an order of magnitude.
+- *24:* R1-222 is done: the AUC is about 0.66, below the
+  literature's 0.75 to 0.80. The SAP now names exclusion as the
+  pre-specified dropout method, as the code does. Fold sizes are
+  exactly twice the participant counts.
+- *14b:* the fixture has three rows, and its test does not
+  exercise `na.rm`. The Check answer says so.
+- *10 (R1-087):* the hand-typed `devtools::check()` transcript is
+  replaced by a real `R CMD check` of the toy package, which now
+  has a LICENSE file. The check prints the 'no visible binding'
+  NOTE, and the prose explains its two remedies. The claim that
+  the check verifies NAMESPACE is deleted. The guard allows extra
+  NOTEs on other platforms but no ERROR or WARNING.
+
+**Open.**
+
+1. *24:* the plan now names exclusion as primary, but exercise 1
+   shows exclusion is the most biased method. The author should
+   decide whether the SAP should name Kaplan-Meier instead.
+2. *14b:* the teaching point could be restored by moving the `NA`
+   into the Site A row of the fixture.
+3. *Thresholds for review:* 'far larger' in 16 (3.5 times) and
+   'about half' in 25d (54 percent).
+4. *25b:* 'Table 1 shows the arms were balanced' has no criterion
+   to assert, for example absolute standardized differences below
+   0.1.
+5. *10:* the `devtools::document()` output block is still
+   hand-typed.
+6. The guards were verified against the local library, not a
+   restored `renv.lock`. The first CI run is the test of the
+   fit-dependent guards in 23 and 24.
+
 ## Principal sources
 
 - Dunlosky, J., et al. (2013). Improving students' learning with

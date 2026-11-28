@@ -551,6 +551,24 @@ unchanged `report.qmd` and served the stored results. Render the
 document itself, which always executes:
 
 ```{r}
+#| label: quarto-worked-stale-guard
+#| include: false
+# The sentences 'The paragraph has not changed' and 'every number is
+# wrong' depend on this: the stale render states the interim counts,
+# and each of its three numbers differs from the full extract's.
+interim_obs <- interim[!is.na(interim$event_30d), ]
+full_obs <- trial[!is.na(trial$event_30d), ]
+stopifnot(
+  grepl(sprintf('Of %d patients randomized, %d had the',
+                nrow(interim), nrow(interim_obs)), stale, fixed = TRUE),
+  nrow(interim) != nrow(trial),
+  nrow(interim_obs) != nrow(full_obs),
+  round(100 * mean(interim_obs$event_30d), 1) !=
+    round(100 * mean(full_obs$event_30d), 1)
+)
+```
+
+```{r}
 #| label: quarto-worked-current
 current <- render_report(file.path(proj, "report.qmd"))
 current
@@ -641,6 +659,14 @@ March 2025 beside numbers the reader believes are final. A reader
 can catch that. Stating provenance in the output is a cheap form
 of the assertion habit. It does not prevent the stale render.
 However, it turns a silent failure into a visible one.
+
+```{r}
+#| label: soln-11-4-guard
+#| include: false
+# The sentence 'The stale render ... would then name a date in March
+# 2025' depends on this.
+stopifnot(substr(max(interim$rand_date), 1, 7) == '2025-03')
+```
 :::
 
 ## Parameterized reports {#sec-quarto-params}
@@ -1078,6 +1104,19 @@ find. The object is defined in `setup`, which never ran.
 The fix is to let it run:
 
 ```{r}
+#| label: rmd-debug-first-guard
+#| include: false
+# The sentences 'The render failed (a non-zero status), and the log
+# says why in two lines' and 'Quitting from names ... here risk'
+# depend on this.
+stopifnot(first$status != 0,
+          sum(grepl('^! ', first$log)) == 1,
+          sum(grepl('^Quitting from ', first$log)) == 1,
+          any(grepl('^Quitting from .*\\[risk\\]', first$log)),
+          any(grepl("object 'risk' not found", first$log, fixed = TRUE)))
+```
+
+```{r}
 #| label: rmd-debug-second
 doc <- doc[doc != "#| eval: false"]
 second <- render_doc(doc)
@@ -1100,6 +1139,17 @@ This is the silent failure, and it is the more expensive of the
 two. The first defect stopped the render. This one produced a
 finished document with the defect inside it.
 Rename the label:
+
+```{r}
+#| label: rmd-debug-second-guard
+#| include: false
+# The sentences 'The status is now zero', 'The log still carries a
+# warning' and 'the reference in the prose resolved to nothing'
+# depend on this.
+stopifnot(second$status == 0, any(grepl('WARN', second$log)),
+          any(grepl('?@fig-risk', readLines(file.path(dbg, 'report.md')),
+                    fixed = TRUE)))
+```
 
 ```{r}
 #| label: rmd-debug-third

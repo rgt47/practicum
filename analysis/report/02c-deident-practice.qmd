@@ -20,7 +20,9 @@ five-digit ZIP code, date of birth, and sex. These are the three
 fields that singled out the Weld records (@sec-deident). The file
 is synthetic, but its fields behave as a real trial's do, and the
 arithmetic is the same. Removing the names, record numbers, and
-telephone numbers changes none of those combinations. This
+telephone numbers changes none of those combinations.
+<!-- verdict-ok: 'none' is a logical claim about removing fields -->
+This
 chapter builds two releases of the file, one under Safe Harbor
 and one that needs an Expert Determination. It writes the
 assertions each must pass, and then measures what both leave
@@ -162,6 +164,16 @@ phi <- demographics |>
 stopifnot(nrow(phi) == nrow(demographics))
 
 glimpse(phi)
+```
+
+```{r}
+#| label: deident-data-guard
+#| include: false
+# The sentences 'Some patients are over 89' and 'The generator also
+# plants three ZIP prefixes, 036, 059, and 821' depend on this; stop
+# the render if they change.
+stopifnot(any(phi$age > 89),
+          all(c("036", "059", "821") %in% substr(phi$zip, 1, 3)))
 ```
 
 ### The Safe Harbor release
@@ -454,6 +466,14 @@ domain, so one rule handles every value. Free text has no domain,
 and detection becomes a recall problem with no upper bound. That
 is why regulated workflows usually suppress free text rather than
 try to clean it.
+
+```{r}
+#| label: soln-02c-1-guard
+#| include: false
+# The sentence 'The dictionary catches the patients' own names'
+# (notes 1, 3, and 5) depends on this; stop the render if it changes.
+stopifnot(all(lengths(flagged$found)[c(1, 3, 5)] > 0))
+```
 :::
 
 2. A colleague proposes one study-wide offset in place of
@@ -535,6 +555,18 @@ and ZIP prefix: `r sum(cells$n == 1)` patients are alone in their
 cell. Safe Harbor removed every listed identifier but certified
 nothing about the remainder. Expert Determination exists to fill
 that gap.
+
+```{r}
+#| label: deident-k-anonymity-guard
+#| include: false
+# This paragraph, the Pitfall below ('can pass every Safe Harbor check
+# and still single people out'), and the Check below (the minimum
+# cell, not the average, decides; 'One patient alone in a cell')
+# depend on this; stop the render if it changes.
+stopifnot(min(cells$n) == 1,
+          sum(cells$n == 1) > 0,
+          mean(cells$n) > min(cells$n))
+```
 
 ::: {.callout-warning title='Pitfall'}
 **A release can pass every Safe Harbor check and still single
@@ -618,6 +650,17 @@ age as continuous, and dropping geography costs any adjustment
 for site or region. Suppressing the few rows in the rarest cells
 would raise $k$ at a smaller cost. That trade is the kind an
 Expert Determination documents.
+
+```{r}
+#| label: soln-02c-3-guard
+#| include: false
+# The sentences 'Banding age reduces the patients alone ... but leaves
+# k at' its Safe Harbor value, and 'Dropping the prefix raises k'
+# depend on this; stop the render if they change.
+stopifnot(k_bands[["alone"]] < sum(cells$n == 1),
+          k_bands[["k"]] == min(cells$n),
+          k_no_zip[["k"]] > k_bands[["k"]])
+```
 :::
 
 ## Trusted research environments {#sec-deident-tre}
@@ -710,6 +753,14 @@ within one site or is negotiated as a further, specific summary
 that each site is willing to release. It is not answered with
 row-level data.
 
+```{r}
+#| label: deident-tre-federated-guard
+#| include: false
+# The phrases 'five sites' and 'these ten numbers, five counts and
+# five event totals' depend on this; stop the render if it changes.
+stopifnot(nrow(site_summary) == 5)
+```
+
 ### Output disclosure control
 
 A TRE's safe settings keep row-level data from leaving. However,
@@ -733,13 +784,31 @@ race_tab |> filter(race %in% c("American Indian or Alaska Native",
                                "Native Hawaiian or Other Pacific Islander"))
 ```
 
+```{r}
+#| label: deident-tre-crosstab-guard
+#| include: false
+# The sentences 'Several of these cells hold fewer than ten patients'
+# and 'the cell simply has only ... people in it' depend on this; stop
+# the render if they change.
+guard_small <- race_tab |>
+  filter(race %in% c("American Indian or Alaska Native",
+                     "Native Hawaiian or Other Pacific Islander"))
+aian_site_a <- race_tab$n[race_tab$site == "Site A" &
+                            race_tab$race ==
+                              "American Indian or Alaska Native"]
+stopifnot(sum(guard_small$n < 10) >= 3,
+          length(aian_site_a) == 1, aian_site_a < 10)
+```
+
 Several of these cells hold fewer than ten patients. Suppose
 someone knows that one American Indian or Alaska Native patient
 was treated at Site A, perhaps from a referral pattern or a
-clinic schedule. A table this small lets that person also learn
-whatever else the report cross-tabulates by site and race for
-that row. No identifier survived; the cell simply has only one
-person in it. **Small-cell suppression** removes the count rather
+clinic schedule. A table this small narrows whatever else the
+report cross-tabulates by site and race for that row to the
+patient and a handful of others, and where those few share a
+value, it discloses the patient's. No identifier survived; the
+cell simply has only `r aian_site_a` people in it. **Small-cell suppression** removes the
+count rather
 than the row:
 
 ```{r}
@@ -765,7 +834,8 @@ analyst alone, signs off on what leaves.
 ::: {.callout-warning title='Pitfall'}
 **Suppressing the cell and reporting the row and column totals
 defeats the suppression.** If the report also states that Site A
-enrolled 701 patients in total and gives every other race category
+enrolled `r format(sum(rand$site == "Site A"), big.mark = ",")`
+patients in total and gives every other race category
 at Site A, a reader recovers the suppressed count by subtraction.
 Output checking in a real TRE looks at the whole table a researcher
 wants to take out, not one cell at a time.
@@ -902,6 +972,19 @@ coefficients and confidence intervals. A utility failure like
 this one is then visible without writing the comparison above by
 hand.
 
+```{r}
+#| label: deident-synth-utility-guard
+#| include: false
+# The sentences 'consistent with the protective effect' (odds ratio
+# below 1) and 'Shuffling arm destroyed its association with the
+# outcome' (no detectable association, and nearer 1 than the real
+# ratio) depend on this; stop the render if they change.
+guard_p_naive <- coef(summary(fit_naive))["armHome health", 4]
+stopifnot(or_real < 1,
+          guard_p_naive > 0.05,
+          abs(log(or_naive)) < abs(log(or_real)))
+```
+
 **Disclosure risk** asks the opposite question: whether a record
 that was identifiable in the real data is still identifiable, or
 nearly so, in the synthetic one. One check is whether a
@@ -933,6 +1016,15 @@ that is itself a disclosure. `synthpop`'s `disclosure()` function
 computes this and related measures (display-only). These include
 whether a record's full set of quasi-identifiers, not just a
 three-column summary, is replicated.
+
+```{r}
+#| label: deident-synth-risk-guard
+#| include: false
+# The argument that the release 'reproduces the patient's rare
+# combination' needs at least one replicated unique; stop the render
+# if there is none.
+stopifnot(nrow(replicated) > 0)
+```
 
 ::: {.callout-important title='Differential privacy'}
 k-anonymity (@sec-deident-risk) and the utility and risk checks
@@ -1004,6 +1096,15 @@ with `event_30d`. The earlier naive synthesis shuffled `arm` as
 well, and that is what erased the finding. A covariate's own
 distribution can be resampled far more freely than the treatment
 assignment a trial exists to evaluate.
+
+```{r}
+#| label: soln-02c-synth-guard
+#| include: false
+# The sentence 'Shuffling only ef_pct leaves the odds ratio close to'
+# the real one depends on this; stop the render if it changes.
+guard_or_partial <- exp(coef(fit_partial)[["armHome health"]])
+stopifnot(abs(guard_or_partial - or_real) < 0.02)
+```
 :::
 
 ## Rules of thumb

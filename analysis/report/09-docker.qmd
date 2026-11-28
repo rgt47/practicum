@@ -150,6 +150,20 @@ coefficient between two machines with identical lockfiles. Docker
 closes the gap by specifying the whole stack rather than its top
 layer.
 
+```{r}
+#| label: docker-same-code-guard
+#| include: false
+# The sentences 'The lower bound moves', 'Both intervals include
+# zero', and the opening's 'The difference sat in the second decimal
+# place' depend on this; stop the render if they change.
+guard_shift <- abs(intervals[1, ] - intervals[2, ])
+stopifnot(sprintf('%.2f', intervals[1, 1]) !=
+            sprintf('%.2f', intervals[2, 1]),
+          all(intervals[, 1] < 0 & intervals[, 2] > 0),
+          all(guard_shift < 0.1),
+          any(guard_shift >= 0.01))
+```
+
 The cost is a second technology to learn and a build step to wait
 for. The cost is worth paying for work that must reproduce years
 later, and for work that depends on system libraries at all. It
