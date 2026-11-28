@@ -1145,11 +1145,13 @@ before anyone reads the paper. The workflow is the one in
 # .github/workflows/check.yaml
 name: check
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: r-lib/actions/setup-r@v2
       - uses: r-lib/actions/setup-renv@v2
       - uses: quarto-dev/quarto-actions/setup@v2
@@ -1163,7 +1165,10 @@ jobs:
 
 `setup-renv` restores the packages in `renv.lock`, so CI runs the
 versions the paper was written with. The `quit()` line is what
-turns a failing test into a failing job (@sec-testing-ci).
+turns a failing test into a failing job (@sec-testing-ci). The
+tags are left readable here; before the repository goes public,
+pin each action by commit or commit a workflow lockfile, as
+@sec-ci-security describes.
 
 ### Exercises
 

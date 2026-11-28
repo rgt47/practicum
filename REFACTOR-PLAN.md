@@ -3747,6 +3747,92 @@ It catches a missing assertion, not one that tests the wrong thing.
    restored `renv.lock`. The first CI run is the test of the
    fit-dependent guards in 23 and 24.
 
+### 14.10 Phase P implementation record (2026-11-27)
+
+Branch `refactor/phase-p`. Every item below was checked against a
+primary source on 2026-11-27 unless marked otherwise.
+
+**The two items held for primary sources.**
+
+- *R1-255, EU AI Act Omnibus: confirmed.* EUR-Lex refuses
+  automated requests, so the text was read from the EU
+  Publications Office (Cellar SPARQL, then the XHTML of the work).
+  Regulation (EU) 2026/1744 of 8 July 2026, OJ L series 2026/1744
+  of 24.7.2026, in force 27 July 2026 (Article 4: third day after
+  publication). Amended Article 113: Chapter III Sections 1 to 3
+  apply from 2 December 2027 (Article 6(2), Annex III) and 2 August
+  2028 (Article 6(1), Annex I); Article 50(2) marking for systems
+  on the market before 2 August 2026 by 2 December 2026. The 25c box
+  now states these dates, with R1-256's correction (clinical
+  decision support is usually Annex I through the MDR; Annex III's
+  health entry is emergency triage, point 5). New bib entry
+  `euparl2026omnibus`.
+- *R1-005, OSTP memo: not repealed, repeal in progress.* The
+  primary sources are congressional, not executive. The joint
+  explanatory statement for P.L. 119-74 (*Congressional Record*,
+  8 January 2026, H255, via govinfo) says OSTP 'may be in the
+  process of repealing' the memo; H. Rept. 119-652 (15 May 2026)
+  'recognizes that OSTP is in the process of repealing' it. A
+  *Federal Register* search found no repeal notice. The preface
+  now rests the argument on NIH's policy in force and reports the
+  repeal as in progress; the 25c table row, footnote, and quiz
+  answer say the same. The memo's bib URL now points to the
+  archived copy, since the current White House site removed it.
+
+**Currency items.**
+
+- *GitHub Actions (R1-190, R1-219, R1-191).* `actions/checkout`
+  v7.0.1 (SHA `3d3c42e5...`, node24) replaces v4.4.0 in 20 and 23.
+  20 gains a paragraph on workflow lockfiles (GA 28 October 2026,
+  read from the GitHub changelog). 23's workflow gains
+  `permissions: contents: read` and a pointer to @sec-ci-security.
+  Exercise 10's solution no longer describes the file by hand: it
+  defers to the computed audit and names the real gaps (job-wide
+  `GITHUB_PAT`, `contents: write` at the top). 20's 'built this
+  way' paragraph now says what the book's CI checks and what it
+  does not. The workflow itself was not changed: it is the shared
+  zzcollab book workflow.
+- *Rtools (R1-053).* Rtools45 serves R 4.5 and 4.6 (CRAN Rtools
+  page); 04 updated.
+- *Dockerfile (R1-075).* The canonical Dockerfile in 09 and its copy
+  in 10 use `ARG R_VERSION=4.6.1` (the lockfile's R) and Quarto
+  1.11.9 (latest release, 30 October 2026; `.deb` asset names
+  confirmed). The P3M-snapshot line the finding also proposed was
+  not added. Illustrative `4.4.0` tags elsewhere in 09 (pull, run,
+  digest examples) were left, since the digest is real for that tag.
+- *purrr transcripts (14b).* Regenerated in an interactive R 4.6.2
+  session with purrr 1.2.2 (local library; the lockfile records R
+  4.6.1) for `traceback()` and `recover`, long frames cut to their
+  first line and labeled. The prose now reads the indexed error
+  message first. The 'for loop would have told you only' claim is
+  corrected.
+- *CONSORT 2025 (17).* Items 21c, 22b, 26 from the EQUATOR
+  checklist page; exercise 6 now asks for item 22b.
+- *E6(R3) (19, R1-200).* New dated table: ICH Step 4 for Annex 2 on
+  3 June 2026 and the consolidated guideline of 16 June 2026 (ICH
+  PDF); FDA final guidance for the principles and Annex 1 on
+  9 September 2025 (FR 2025-17311); FDA Annex 2 still draft
+  (FR 2024-31275, no final notice found). The EMA Annex 2 date was
+  not checked (EMA returned HTTP 429); the cell says so.
+- *`chat_claude()` in H and G.* Already corrected in Phase L; no
+  change.
+- *House rule 19.* All fifteen 'as of this writing' hedges are
+  gone. Those checked today carry November 2026 (logrx, whirl,
+  teal on CRAN; riskmetric README; Air 0.13; M11 FDA notice of
+  22 May 2026; FDA AI guidance still draft). Those about the
+  author's own packages (E, 24) and the preprint servers (18) say
+  'when last checked (October 2026)', the date of the commit that
+  wrote them, because they were not re-checked. The pkglite claim
+  in 19 now names its source (an R Consortium post about the
+  August 2025 eCTD Technical Conformance Guide) and says the guide
+  itself was not checked.
+
+**Not done in Phase P.** The preface's relative-time phrases
+('Until recently', 'in 2026'; review line 387) go to Phase O with
+the preface rewrite. The `zz*` defects named in E and 24 were not
+re-tested against current versions (zztable1 0.8.0, zzpower 0.7.0,
+zzedc 1.1.0 locally).
+
 ## Principal sources
 
 - Dunlosky, J., et al. (2013). Improving students' learning with

@@ -862,9 +862,9 @@ the kind of planted bug a linter is built to flag.
 language server for R from Posit, built for speed. It formats a
 file in milliseconds rather than the fraction of a second `styler`
 needs. That matters most as a save-on-type action in an editor,
-less so in a batch job. As of this writing `Air` is in beta, and
-its formatting choices and command-line interface can still change
-between releases. Check the project's own documentation before
+less so in a batch job. In November 2026 `Air` was at version
+0.13, before a 1.0 release, so its formatting choices and
+command-line interface can still change between releases. Check the project's own documentation before
 adopting it on a project you cannot easily re-format later.
 `usethis::use_air()` wires a project to format with `Air` on save in
 supporting editors (RStudio, Positron, VS Code) and from the command
@@ -1297,7 +1297,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: r-lib/actions/setup-r@v2
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
@@ -1594,7 +1594,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: r-lib/actions/setup-r@v2
         with:
@@ -1843,7 +1843,13 @@ The book you are reading is built this way. Its workflow,
 `.github/workflows/render-book.yml`, restores its packages and
 provisions R and Python when the book needs them. It renders the
 whole book on every push and pull request, so that a broken chunk
-is caught before it reaches the published site.
+is caught before it reaches the published site. What that catches
+is narrower than a test suite. A render fails on an error in any
+chunk, on any of the book's `stopifnot()` checks of a number the
+text describes, and on the pre-render scripts that check spelling
+and wording. It does not run a `tinytest` suite, because the book
+is not a package, and it does not check that prose without a
+computed number is right.
 
 ::: {.callout-important title='LLM prompt'}
 > **Context.** Below are the failing step of a GitHub Actions log,
@@ -1954,7 +1960,7 @@ de-identification discipline of @sec-deident applies to the
 pipeline as much as to the data. Three further habits come from
 software supply-chain security, and each is a few lines of YAML.
 
-**Pin actions by commit, not by tag.** `uses: actions/checkout@v4`
+**Pin actions by commit, not by tag.** `uses: actions/checkout@v7`
 names a tag, and the owner of a repository can move a tag to
 different code. In March 2025 the tags of the widely used
 `tj-actions/changed-files` action were repointed to a malicious
@@ -1976,7 +1982,7 @@ provider trusts only runs from your repository and branch.
 
 | Practice | Risk it removes | YAML |
 |---|---|---|
-| Pin by SHA | A moved tag runs code you never reviewed | `uses: owner/action@<40-hex SHA> # v4.4.0` |
+| Pin by SHA | A moved tag runs code you never reviewed | `uses: owner/action@<40-hex SHA> # v7.0.1` |
 | Least permission | A compromised step writes to the repository | `permissions:` with `contents: read` |
 | OIDC | A leaked long-lived key works until someone revokes it | `id-token: write` and the provider's login action |
 | Dependabot | SHA pins go stale and miss security fixes | `.github/dependabot.yml`, ecosystem `github-actions` |
@@ -1988,7 +1994,8 @@ provider trusts only runs from your repository and branch.
     v45.0.7 pointed at the malicious commit on 14 and 15 March
     2025. The SHA shown for
     `actions/checkout` in the next listing was read from the
-    action's repository with `git ls-remote` in October 2026.
+    action's repository through the GitHub API on 27 November
+    2026, when v7.0.1 was the current release.
 
 The hardened top of the workflow, with one action pinned
 (display-only):
@@ -2001,7 +2008,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 ```
 
 The comment keeps the version readable. Pins do not update
@@ -2021,6 +2028,17 @@ updates:
     schedule:
       interval: weekly
 ```
+
+Since October 2026 GitHub can also keep the pins for you. The
+`gh actions-lock` extension to the GitHub command line writes
+`.github/workflows/actions.lock`, which records the commit of each
+action and of the actions it calls in turn, while the workflow
+keeps readable tags. The runner executes the locked commits even
+if a tag moves, and Dependabot updates the lockfile with the
+action. A hand-written SHA pin does not cover the actions that a
+composite action calls; the lockfile does. Commit and review it
+as you would `renv.lock`: it is the same idea, applied to the
+pipeline instead of the packages.
 
 A job that needs cloud access requests the OIDC token and nothing
 else beyond reading the code (display-only; the role and the
@@ -2054,7 +2072,7 @@ writeLines(c(
   "permissions:", "  contents: read", "jobs:", "  check:",
   "    runs-on: ubuntu-latest", "    steps:",
   paste0("      - uses: actions/checkout@",
-         "11d5960a326750d5838078e36cf38b85af677262 # v4.4.0")
+         "3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1")
 ), hardened)
 audit <- audit_workflow(hardened)
 stopifnot(length(audit$unpinned) == 0, audit$has_permissions)
@@ -2095,20 +2113,30 @@ book_wf <- file.path("..", "..", ".github", "workflows",
 if (file.exists(book_wf)) audit_workflow(book_wf)
 ```
 
-At the time of writing every action in the file is pinned by tag,
-not SHA, and there is no `permissions:` block. The output above
-shows the current state. The workflow runs on a push to `main`, on
-a pull request against `main`, and on manual dispatch
-(`workflow_dispatch`). If a `Dockerfile` is present it builds the
-project's image and renders inside it. Otherwise a detection step
-searches `analysis/report`. It provisions R when any file contains
-an `{r}` chunk or a `renv.lock` exists, and Python when any file
+The audit output above is computed from the file as it stands, so
+it, not this paragraph, is the record of what is pinned. The
+workflow runs on a push to `main`, on a pull request against
+`main`, on manual dispatch (`workflow_dispatch`), and on a weekly
+schedule that catches breakage from upstream changes between
+pushes. If a `Dockerfile` is present it builds the project's image
+and renders inside it. Otherwise a detection step searches
+`analysis/report`. It provisions R when any file contains an
+`{r}` chunk or a `renv.lock` exists, and Python when any file
 contains a `{python}` chunk. The step named 'Render book (host)'
-or 'Render book (container)' runs
-`quarto render analysis/report --to html`. The deploy step runs
-only on a push to `main`. It is the one that receives the Netlify
-secrets, and it is a third-party action. That makes it the
-strongest case in the file for a SHA pin.
+runs `quarto render analysis/report`, which builds the HTML and
+the PDF together.
+
+Two secrets reach the job. The Netlify token goes only to the
+deploy step, a third-party action, which makes that step the
+strongest case in the file for a SHA pin. The repository token,
+however, is set for the whole job as `GITHUB_PAT`, and the file
+grants `contents: write` at the top because one step publishes
+the PDF to a release. Measured against @tbl-ci-security, that is
+broader than it needs to be. A safer design gives the job
+`contents: read` and moves the release upload into a second job
+that alone has write access. The book's workflow is shared across
+several books, which is why it has not yet been changed; the gap
+is the lesson.
 :::
 
 ## For testthat readers {#sec-testing-testthat}
@@ -2193,7 +2221,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@<sha> # v4.4.0
+      - uses: actions/checkout@<sha> # v7.0.1
       - uses: r-lib/actions/setup-r@<sha> # v2
         with:
           use-public-rspm: true

@@ -674,8 +674,10 @@ stopifnot(sum(outcomes) == 1, sum(!outcomes) == 4,
 One call (the exact match, `"Site A"`) succeeds and four fail.
 This matches the four casing and whitespace mismatches in
 `site_labels`. A `for` loop over the strict function would have
-told you only that *something*, at or before the second element,
-failed.
+named `'site b'` and stopped there, leaving the other three
+mismatches to be found one run at a time. The gain from
+`possibly()` is not locating a failure but continuing past it, so
+that one run reports every failure at once.
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -765,36 +767,62 @@ until the next command runs. `traceback()` prints that sequence,
 most recent call first. It tells you which function in the chain
 actually called `stop()`, and which functions merely called *it*:
 
+The transcripts in this section were captured with R 4.6.2 and
+`purrr` 1.2.2 on 2026-11-27. Frames that run to several lines
+are cut to their first line, marked `...`.
+
 ```r
 > site_event_rate_strict(hf_events, "site b")
 Error in site_event_rate_strict(hf_events, "site b") :
   no rows found for site 'site b'
 > traceback()
+2: stop("no rows found for site '", site_name, "'") at #4
 1: site_event_rate_strict(hf_events, "site b")
 ```
 
-For a one-level call like this one, `traceback()` adds little. Its
-value grows with the depth of the call stack. Suppose `map()` calls
+For a one-level call like this one, `traceback()` adds little. The
+`at #4` says the `stop()` is on line 4 of the function. Its value
+grows with the depth of the call stack. Suppose `map()` calls
 `site_event_rate_strict()` directly over the labels from
 @sec-functions-iteration, without the `possibly()` wrapper. The
-failure is then raised several frames down, and the output is:
+failure is then raised several frames down:
 
 ```r
 > map(site_labels, site_event_rate_strict, data = hf_events)
-Error in site_event_rate_strict(data = hf_events, dots[[1L]][[2L]]) :
-  no rows found for site 'site b'
+Error in `map()`:
+ℹ In index: 2.
+Caused by error in `.f()`:
+! no rows found for site 'site b'
+Run `rlang::last_trace()` to see where the error occurred.
 > traceback()
-4: site_event_rate_strict(data = hf_events, dots[[1L]][[2L]])
-3: .f(.x[[i]], ...)
-2: map(site_labels, site_event_rate_strict, data = hf_events)
-1: (function() map(site_labels, site_event_rate_strict, data = hf_events))()
+14: stop(fallback)
+13: signal_abort(cnd, .file)
+12: rlang::abort(message, ..., call = call, use_cli_format = TRUE, ...
+11: cli::cli_abort(message, location = i, name = name, parent = cnd, ...
+10: h(simpleError(msg, call))
+9: .handleSimpleError(function (cnd) ...
+8: stop("no rows found for site '", site_name, "'") at #4
+7: .f(.x[[i]], ...)
+6: .Primitive(".Call")(structure(list(name = "map_impl", ...
+5: call_with_cleanup(map_impl, environment(), .type, .progress, ...
+4: withCallingHandlers(expr, error = function(cnd) { ...
+3: with_indexed_errors(i = i, names = names, error_call = ...
+2: map_("list", .x, .f, ..., .progress = .progress)
+1: map(site_labels, site_event_rate_strict, data = hf_events)
 ```
 
-Frame 4, the one at the top, is where the error was actually
-raised. Everything below it records who called whom to get there.
-Read a `traceback()` from the top down, and stop at the first frame
-that is your own code and not a library internal. That is almost
-always the frame whose assumption was violated.
+Read the error message before the stack. `purrr` names the
+failing element, `In index: 2.`, which is `"site b"`; often that
+is all you need. In the stack, frame 1 is your call and the
+highest numbers are the most recent. Frames 9 to 14 are `purrr`
+and `rlang` adding the index to the message, not the failure
+itself. Read upward from frame 1, past the library internals, to
+the first frame that is your own code: frame 8, the `stop()` on
+line 4 of your function, called through frame 7, `.f`, which is
+`purrr`'s name for the function you passed. That is almost always
+the frame whose assumption was violated. When the stack is this
+noisy, `rlang::last_trace()`, which the message suggests, prints
+the same calls as a tree with the internals folded away.
 
 **`browser()`: a breakpoint you write into the body.** Insert
 `browser()` as a line inside a function. The next time the function
@@ -862,20 +890,36 @@ which function will fail and instrument it in advance:
 ```r
 > options(error = recover)
 > map(site_labels, site_event_rate_strict, data = hf_events)
-Error in site_event_rate_strict(data = hf_events, dots[[1L]][[2L]]) :
-  no rows found for site 'site b'
+Error in `map()`:
+ℹ In index: 2.
+Caused by error in `.f()`:
+! no rows found for site 'site b'
+Run `rlang::last_trace()` to see where the error occurred.
 
 Enter a frame number, or 0 to exit
 
-1: map(site_labels, site_event_rate_strict, data = hf_events)
-2: .f(.x[[i]], ...)
-3: site_event_rate_strict(data = hf_events, dots[[1L]][[2L]])
+ 1: map(site_labels, site_event_rate_strict, data = hf_events)
+ 2: map_("list", .x, .f, ..., .progress = .progress)
+ 3: with_indexed_errors(i = i, names = names, error_call = ...
+ 4: withCallingHandlers(expr, error = function(cnd) { ...
+ 5: call_with_cleanup(map_impl, environment(), .type, .progress, ...
+ 6: .f(.x[[i]], ...)
+ 7: #4: stop("no rows found for site '", site_name, "'")
+ 8: .handleSimpleError(function (cnd) ...
+ 9: h(simpleError(msg, call))
+10: cli::cli_abort(message, location = i, name = name, ...
+11: rlang::abort(message, ..., call = call, use_cli_format = TRUE, ...
+12: signal_abort(cnd, .file)
 
-Selection: 3
-Called from: eval(expr, p)
+Selection: 6
+Called from: eval(substitute(browser(skipCalls = skip), ...
 Browse[1]> site_name
 [1] "site b"
 ```
+
+The menu lists the frames in the opposite order from
+`traceback()`, oldest first. Frame 6, `.f`, is your function's own
+call, so its variables are in scope there.
 
 It is the right tool when you do not yet know which function is at
 fault, which describes most real debugging. `browser()` and
