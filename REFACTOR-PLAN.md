@@ -3653,7 +3653,31 @@ recommended).**
    Anthropic (`ellmer` is not installed); the Duke trials' halting
    sequence (IOM report not opened).
 7. *Housekeeping.* Remove the agent worktrees under
-   `.claude/worktrees/` and their branches after the merge.
+   `.claude/worktrees/` and their branches after the merge (done
+   2026-11-27).
+
+**SAS verification (2026-11-27).** Chapter 22 gained SAS OnDemand
+registration steps, and all 13 of its SAS blocks were run on ODA
+(SAS 9.4M9) through `saspy` and compared with R. Only synthetic,
+public, or date-free and identifier-free data were uploaded, and
+all of it was deleted afterwards. Six defects were fixed:
+
+- the penguin GLM used different rows in R and SAS;
+- `mmrm`'s default Kenward-Roger does not match `DDFM=KR` for an
+  unstructured covariance, so the chapter now uses
+  `Kenward-Roger-Linear`;
+- `PROC IMPORT` failed on R's `NA` text and truncated `Chinstrap`;
+- the ODS transport name `Parameter` exceeded eight characters;
+- `libname` failed when its folder was missing;
+- a four-decimal criterion failed on a correct translation.
+
+The chapter now writes a separate upload copy, `adtte_oda.xpt`,
+and states when the SAS blocks were run. Still untested in SAS:
+
+- the LOGISTIC effect-coding default;
+- the between-within degrees of freedom;
+- Breslow ties;
+- log-log intervals.
 
 ## Principal sources
 
