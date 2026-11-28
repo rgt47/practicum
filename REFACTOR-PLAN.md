@@ -3816,8 +3816,12 @@ primary source on 2026-11-27 unless marked otherwise.
   not checked (EMA returned HTTP 429); the cell says so.
 - *`chat_claude()` in H and G.* Already corrected in Phase L; no
   change.
-- *House rule 19.* All fifteen 'as of this writing' hedges are
-  gone. Those checked today carry November 2026 (logrx, whirl,
+- *House rule 19.* All twenty 'as of this writing' hedges are
+  gone. The first pass found fifteen with a line-based grep; five
+  more, wrapped across a line break, were found by a multiline
+  search and fixed in a follow-up commit (05b, 09 `rix` 0.18.6
+  checked on CRAN, 23, 25b, E nof1power NAMESPACE checked on
+  GitHub). Those checked today carry November 2026 (logrx, whirl,
   teal on CRAN; riskmetric README; Air 0.13; M11 FDA notice of
   22 May 2026; FDA AI guidance still draft). Those about the
   author's own packages (E, 24) and the preprint servers (18) say
