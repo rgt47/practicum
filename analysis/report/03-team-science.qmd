@@ -1,19 +1,15 @@
 # Team Science for Biostatisticians {#sec-team-science}
 
-The first email from Dr. X, a cardiologist, is four lines long.
-The hospital's data warehouse holds about five thousand
-heart-failure discharges. Some patients had a home-health visit
-within a week and some did not. Could you 'run the numbers'
-showing that the visits cut 30-day readmissions, in time for an
-abstract due next month? As posed, the comparison has a flaw no
-software will report. A patient readmitted on day 3 never had
-the chance of a day-5 visit. The sickest patients are therefore
-counted as unvisited, and home health looks protective whether or
-not it does anything. The analysis would run, the estimate would
-be precise, and the paper would be wrong. A conversation held
-before any code is written prevents it. This chapter follows that
-conversation from the email to the HF-HOME trial, whose plan,
-data, and report the rest of the book uses.
+The intake conversation in @sec-team-science-intake took a
+four-line email from Dr. X, a request to 'run the numbers'
+showing that home-health visits cut readmissions, and turned it
+into the question behind the HF-HOME trial. That conversation is
+one moment in a collaboration that runs for years. This chapter
+covers the rest of it: where the statistician sits on the team,
+the scope of work that records what was agreed, how to handle
+disagreement, how authorship is decided, how to run several
+projects at once, and the data-management operations a trial
+needs.
 
 ::: {.bookepigraph}
 ```{=latex}
@@ -48,20 +44,20 @@ pipeline_diagram('plan')
 ```
 
 ::: {.callout-note title='In this chapter'}
-**Reading time.** About 35 minutes.
+**Reading time.** About 30 minutes.
 
-**You'll need.** @sec-why for the cost-benefit case for a
-reproducible analysis. The chapter has no code; the trial it
-introduces is analyzed in @sec-analysis-plan and reported in
+**You'll need.** @sec-why, in particular its intake
+conversation (@sec-team-science-intake), which introduces Dr. X
+and the HF-HOME question. The chapter has no code; the trial is
+analyzed in @sec-analysis-plan and reported in
 @sec-communicating.
 
 **You'll be able to.**
 
 - Place an engagement on the collaboration spectrum and state
   the authorship expectation that goes with it.
-- Run an intake conversation that surfaces the red flags in a
-  collaborator's request, and write the result as a scope of
-  work.
+- Rehearse an intake conversation against a realistic first
+  call, and write the result as a scope of work.
 - Classify a disagreement as preference, best practice, or
   validity, and give the response each warrants.
 - Decide authorship against the four criteria of the
@@ -72,7 +68,7 @@ introduces is analyzed in @sec-analysis-plan and reported in
 **Outline.**
 
 - [Where you sit: the collaboration spectrum](#sec-team-science-roles)
-- [The intake conversation](#sec-team-science-intake)
+- [Intake as a performance](#sec-team-science-intake-practice)
 - [The scope of work](#sec-team-science-sow)
 - [Handling disagreement](#sec-team-science-disagreement)
 - [Authorship and credit](#sec-team-science-authorship)
@@ -147,221 +143,7 @@ runs, and record the agreement in the scope of work
 conversation is a dispute about work already done.
 :::
 
-## The intake conversation {#sec-team-science-intake}
-
-The first meeting with a new collaborator sets the direction of
-the collaboration. It does so mostly through what is not asked.
-An investigator arrives with a dataset and a question, and the
-statistician takes the work. The terms nobody raised (what the
-deliverable is, when it is due, whether there will be authorship)
-become assumptions that each party holds privately and
-differently. They surface months later, usually in a week when
-everyone is busy.
-
-The remedy is a structured intake, which is less formal than it
-sounds. It is a fixed set of questions asked in the first
-conversation and written down afterward
-(@tbl-team-science-intake). Sending
-the questions before the meeting often resolves half the issues
-without the meeting.
-
-| Topic | What to ask | What the answer decides |
-|---|---|---|
-| The scientific question | What are you trying to find out, and what would the answer enable? Push past 'is A better than B' to 'better in what sense, for which patients, in what setting' | The design |
-| The data | What exists; how it was collected; what can be shared; whether it exists yet | Most of the project's fate |
-| The deadline | A grant deadline in three months, or an exploratory question with none? | What is feasible |
-| Authorship | Co-author, acknowledgment, or hired help? | The position on the spectrum |
-| The deliverables | A two-page memo, a Quarto report, a paper, a regulatory submission? | The time commitment |
-| Approvals | Which institutional review board (IRB) protocol and which data use agreement (DUA) cover this use? | Whether the work may start |
-
-: The intake questions. Write the answers down the same day.
-{#tbl-team-science-intake}
-
-### Red flags
-
-Some answers warrant more questions before you agree to
-anything:
-
-- A request to perform a specific test ('we want a chi-square')
-  without the hypothesis it is meant to test.
-- A dataset the team has already analyzed several times ('it
-  didn't show what we hoped'), which makes any hypothesis now
-  proposed a post hoc one.
-- A comparison defined by what patients received after the
-  starting point, which builds in immortal time.
-- Pressure to produce results by next week.
-- Vague answers about the IRB protocol or the DUA.
-
-Dr. X's email carries three of these: a fixed answer in search of
-an analysis ('showing that the visits cut readmissions'), a
-deadline, and an exposure defined by what happened after
-discharge.
-
-### Worked example: the intake document
-
-The document below is what the intake conversation with Dr. X
-produced, for a cohort drawn from the electronic health record
-(EHR). It reframes the question with a landmark, so that every
-patient's exposure is fixed before follow-up begins, and it lists
-the red flags that remain.
-
-> **Project.** Post-discharge home health visits and 30-day
-> readmission or death in heart-failure patients.
->
-> **Investigator.** Dr. X, Cardiology.
->
-> **Question.** Among heart-failure patients alive and not
-> readmitted 7 days after discharge (the landmark), is receiving
-> at least one home health visit in those 7 days associated with
-> lower all-cause readmission or death over days 8 to 30, after
-> adjustment for measured confounders?
->
-> **Data.** Retrospective EHR cohort, $n \approx 5{,}000$,
-> obtained from the institutional research data warehouse under
-> existing IRB. Includes demographics, baseline ejection
-> fraction, medication on discharge, date of each home health
-> visit (needed for the landmark), dates of readmission and
-> death.
->
-> **Deadline.** Manuscript draft by month 4; submit month 6.
->
-> **Methodology (to be confirmed).** Propensity-matched cohort
-> with multivariable logistic regression for the primary
-> outcome. Sensitivity analyses with inverse-probability
-> weighting.
->
-> **Deliverables.** Pre-registered analysis plan (month 1), Table
-> 1 and primary results (month 2), manuscript draft (month 4),
-> revisions (month 5).
->
-> **Authorship.** Statistician will be second author. Will be
-> involved in writing methods and results, and revising the full
-> manuscript.
->
-> **Boundaries.** Statistician will not write the introduction or
-> discussion. Statistician will not perform additional analyses
-> requested after month 4 without renegotiation.
->
-> **Red flags noted.** (1) Immortal time: as first posed ('a
-> visit within 7 days' against a 30-day outcome), patients
-> readmitted before a visit could happen would count as
-> unexposed, flattering home health. Addressed by the 7-day
-> landmark above. (2) Confounding by indication: referral for
-> home health depends on frailty and social support, which the
-> EHR records poorly; propensity methods adjust only for what is
-> measured, so the result is an association, and a causal answer
-> needs a randomized trial. (3) Outcome capture: admissions
-> elsewhere are missed unless the EHR is linked to the state
-> health-information exchange. (4) Deaths before readmission are
-> counted in the outcome, not treated as non-events. To revisit
-> if EHR data quality is worse than expected at first
-> exploration.
-
-The document removed the immortal time from the question. Its
-second red flag also told Dr. X what the cohort could not
-deliver. If the question is whether home health *causes* fewer
-readmissions, the answer needs randomization. That decision
-turned the project into HF-HOME, the randomized trial whose
-statistical analysis plan (SAP) is the worked example of
-@sec-analysis-plan.
-
-::: {.callout-tip title='Verification'}
-Read your intake document as a stranger would, and confirm that
-each row of @tbl-team-science-intake has an answer in it that a
-third party could check: a named question, a named data source
-and approval, dates, an authorship statement, deliverables, and
-every red flag with what was done about it. A blank or a 'to be
-discussed' is a disagreement scheduled for later.
-:::
-
-::: {.callout-important title='LLM prompt'}
-A model is a useful second reader for a request, provided you
-write your own list first.
-
-> **Context.** I am a biostatistician. Below is an email from a
-> clinical collaborator asking for an analysis. [paste the email,
-> with names, dates, and any data removed]
->
-> **Constraints.** Do not propose an analysis. Do not soften the
-> list for tone. Consider at least: a test named without a
-> hypothesis, a hypothesis formed after looking at the data,
-> exposure defined after the start of follow-up (immortal time),
-> confounding by indication, deadline pressure, missing approvals
-> (IRB, DUA), how the data would be transferred, and the
-> authorship offered against the work requested.
->
-> **Criteria.** Return a table: the quoted phrase, the red flag,
-> why it matters, and the question I should ask. Mark any flag
-> you are unsure of as uncertain.
-
-*Failure mode.* Models flag the explicit issues (no IRB, no
-analysis plan, vague hypotheses) and miss the subtle ones: a
-dataset the team has silently inspected, so that the 'hypothesis'
-is post hoc, and an exposure that can only occur among patients
-who survived long enough to receive it. *Check.* Compare the
-table with the list you wrote before prompting, and with the
-model answer to exercise 1 below; any flag on neither list goes
-to a senior colleague before the reply is sent. The email may go
-to the model only after you have removed patient information
-(@sec-ai-governance).
-:::
-
-::: {.callout-note collapse='true' title='Check'}
-**Question.** Why does the intake document name a 7-day landmark
-instead of comparing patients with and without 'a visit within 7
-days'?
-
-**Answer.** Exposure must be fixed before follow-up starts. A
-patient readmitted or dead on day 3 could not have had a day-5
-visit, so the naive comparison counts the sickest patients as
-unexposed and makes home health look protective. Starting
-follow-up at day 7, among patients still alive and not
-readmitted, assigns every patient's exposure before any outcome
-is counted. @sec-analysis-plan meets the same trap inside the
-trial, where an event before the planned visit erases the visit.
-:::
-
-### Exercises
-
-1. After HF-HOME reports, Dr. X sends a second email. List every
-   red flag in it, say what each threatens, and draft a reply of
-   no more than six sentences.
-
-   > Hi, the trial came back not significant, which was a
-   > surprise. The team has been going through the data and the
-   > patients who actually got the home visit did much better
-   > than usual care. Could you run a quick chi-square on just
-   > those patients versus usual care? The abstract deadline is
-   > Friday. I'll email you the spreadsheet from my laptop. Happy
-   > to thank you in the acknowledgments!
-
-::: {.callout-note collapse='true' title='Solution'}
-| Phrase | Red flag | What it threatens |
-|---|---|---|
-| 'the team has been going through the data' | The hypothesis was formed after looking at the outcomes | Any p-value from the new comparison is uninterpretable |
-| 'the patients who actually got the home visit' | An as-treated subset of one randomized arm | Randomization: patients who received the visit differ from those who did not, and patients with early events could not receive it (immortal time) |
-| 'a quick chi-square' | A test named without a hypothesis or estimand | The design dictating nothing and the test dictating everything |
-| 'deadline is Friday' | Deadline pressure | Time for a correct analysis or a considered refusal |
-| 'email you the spreadsheet from my laptop' | Trial data held and transferred outside the approved system | The data use and security terms of the protocol |
-| 'thank you in the acknowledgments' | Authorship offered without reference to the work | ICMJE eligibility, which depends on the work, not the offer |
-
-A reply that holds the line: 'Thanks; I know the result was
-disappointing. The comparison of visited patients with usual care
-is not one I can run as a test of home health, because the
-patients who received a visit differ from those who did not in
-ways randomization no longer balances, including that patients
-with early readmissions never had the chance of a visit. The
-trial's answer is the as-randomized comparison, and I can help
-write it up as an informative inconclusive result by Friday. If
-the team wants the visited-patient analysis, I can run it as a
-labeled exploratory analysis with appropriate adjustment, after
-the abstract. Please do not send trial data by email; I will pull
-it from the trial's analysis environment.' The first flag is the
-one most readers miss, because the email presents it as
-observation rather than as analysis.
-:::
-
-### Consulting practice by performance
+## Intake as a performance {#sec-team-science-intake-practice}
 
 Reading a red-flag list is not the same skill as producing one in
 real time, in a room, while a collaborator is talking. The intake
@@ -373,7 +155,12 @@ it against a clock (fifteen minutes). Resist the urge to revise
 the client's words into a cleaner version of the problem than
 the one a client actually hands you.
 
-2. **Client-intake role-play.** A program manager at a community
+The intake questions and red flags it calls on are in
+@tbl-team-science-intake.
+
+### Exercises
+
+1. **Client-intake role-play.** A program manager at a community
    health system calls about HF-HOME's home-health arm. There is
    no script to follow; the call below is close to a verbatim
    transcript of real first calls.
@@ -454,7 +241,7 @@ comparable to patients who received one, likely for reasons
 related to their own prognosis. Treating 'number of visits' as an
 exposure to be compared invites the same immortal-time and
 confounding-by-indication problems as Dr. X's original request
-elsewhere in this chapter. Third, 'does the protocol change make
+in @sec-team-science-intake. Third, 'does the protocol change make
 it a different program' is phrased as a labeling question. It is
 in fact a design decision about whether one pooled analysis or
 two period-specific analyses is the right unit of inference.
@@ -512,7 +299,7 @@ already in scope.
 
 ### Exercises
 
-3. Each request below arrives during HF-HOME. Name the SOW row
+2. Each request below arrives during HF-HOME. Name the SOW row
    that governs it and say whether it is in scope.
    (a) A reviewer asks for the primary analysis adjusted for
    site. (b) Dr. X asks you to draft the discussion section.
@@ -577,18 +364,9 @@ conclusion in plain language and include the quantitative
 support.
 
 **Match the verb to the evidence** (Habit 11). The three
-registers in @tbl-team-science-verbs are different claims, and
-@sec-communicating and @sec-ethics build on them.
-
-| Register | What it claims | When the evidence supports it |
-|---|---|---|
-| 'We found X' | X is established by this study | The interval excludes no effect, and the design licenses the verb |
-| 'The data are consistent with X' | X is among the values the data support | X lies inside the interval, along with other values |
-| 'We cannot rule out X' | X has not been excluded | X lies inside the interval, and so does no effect |
-
-: Three registers of a claim. An inconclusive trial such as
-HF-HOME supports the second and third, not the first.
-{#tbl-team-science-verbs}
+registers of a claim (@tbl-team-science-verbs) are different
+claims, and a disagreement about which one a result supports is
+a validity disagreement, as the Check below shows.
 
 **Say which kind of interval it is.** 'For 60-year-old patients
 with baseline HbA1c of 8%, the model estimates an average of about
@@ -625,7 +403,7 @@ computed numbers.
 
 ### Exercises
 
-4. Classify each request as preference, best practice, or
+3. Classify each request as preference, best practice, or
    validity, and give your response in one sentence. (a) Report
    odds ratios rather than risk differences in a secondary table.
    (b) Dichotomize N-terminal pro-B-type natriuretic peptide
@@ -746,7 +524,7 @@ please acknowledge'.
 
 ### Exercises
 
-5. For a secondary HF-HOME paper on medication burden, decide
+4. For a secondary HF-HOME paper on medication burden, decide
    authorship for each contributor and give at least one CRediT
    role: (a) a pharmacist who designed the coding scheme for the
    discharge medication strings and helped draft the methods,
@@ -883,7 +661,7 @@ the inbox.
 
 ### Exercises
 
-6. You have 20 working hours this week for project work. Your
+5. You have 20 working hours this week for project work. Your
    clean-path estimates are: HF-HOME primary results, 8 hours, due
    Friday; a sepsis-registry reviewer response, 4 hours, due in
    three weeks; a new intake meeting with Dr. V, 1 hour,
@@ -1055,7 +833,7 @@ matrix's rules comes before the edit and a relock after.
 
 ### Exercises
 
-9. For a new two-site trial, draft a roles matrix like
+6. For a new two-site trial, draft a roles matrix like
    @tbl-team-science-roles-matrix for these five roles: site
    coordinator, remote data-entry temp hired for one month,
    unblinded statistician who prepares the data safety monitoring

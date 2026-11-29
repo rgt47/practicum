@@ -579,13 +579,22 @@ conflict in it by regenerating, per the rule above). The other is
 to leave it out and let CI bear the cost. Both are defensible. Not
 deciding is what produces the weekly conflict nobody understands.
 
-Two kinds of file repay a `.gitattributes` entry, which tells Git
-how to treat them:
+Three kinds of file repay a `.gitattributes` entry, which tells
+Git how to treat them:
 
 ```
 *.rds binary
 *.qmd text eol=lf
+analysis/data/raw_data/** -text
 ```
+
+The last line matters most. Raw data are evidence (Habit 2), and
+Git must never rewrite their bytes. Git for Windows converts line
+endings on checkout by default. Without the line, a Windows clone
+of this book's repository receives seven of the eight HF-HOME
+files with every line ending changed, and every checksum with
+them; with it, all eight arrive unchanged. The book's repository
+carries this rule.
 
 You may see `renv.lock merge=ours` recommended for the
 lockfile. Leave it out. Git defines no `ours` merge driver, so

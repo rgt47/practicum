@@ -106,7 +106,7 @@ APPENDIX_INFO = [
 VOLUME_TITLE = {
     1: 'Data, Toolkit, and a First Look',
     2: 'Documents, Pipelines, and Communication',
-    3: 'Industry Practice',
+    3: 'Compliance, Analysis Plans, and Industry Practice',
 }
 
 FRONT_SHARED = ['half-title', 'copyright', 'index', 'preface', 'conventions', '00-intro',

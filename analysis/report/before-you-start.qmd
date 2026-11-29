@@ -3,7 +3,10 @@
 Most chapters work with the same files: the HF-HOME study data and
 the sources of this book. Get them now, before the first chapter
 that asks for them. It takes five minutes and needs no software
-beyond a web browser.
+beyond a web browser. The second half of the page settles what
+must be in place before you install anything: accounts,
+administrator rights, and the few platform traps that stop a
+first command.
 
 ## Get the book's files
 
@@ -57,5 +60,137 @@ from `baseline.csv` to `visits.csv`. If the folder is missing, you
 are one level too high or too low; the folder you want is the one
 that contains `analysis/`.
 
-Installing R, an editor, Git, and the other tools is the subject of
-@sec-workstation.
+## Before you install {#before-install}
+
+@sec-workstation installs R, an editor, Quarto, and Git, step by
+step for each operating system. This section covers what to settle
+before that chapter, in the first week of a course, so that a
+blocked installation is found early and not in week 2. The routes
+below were checked against each vendor's installation page in
+November 2026; download pages move, so follow the vendor's page if
+it disagrees.
+
+### Accounts and permissions
+
+- **A GitHub account.** Create one at <https://github.com>, with an
+  email address you will keep after your course or job ends.
+  Students can also apply for GitHub Education, which adds the
+  paid features without charge. @sec-git-solo uses the account in
+  its second week.
+- **Administrator rights.** Find out now whether you have them. On
+  Windows, Settings, Accounts, Your info says 'Administrator' under
+  your name if you do; on macOS, System Settings, Users & Groups
+  says 'Admin'. On a laptop your institution manages, the answer is
+  often no. That is not a reason to stop. It changes which route
+  you take, as the next section shows.
+
+### Without administrator rights {#install-no-admin}
+
+On **Windows**, every tool the first quarter needs can be installed
+into your own account:
+
+| Tool | Route that needs no administrator rights |
+|---|---|
+| R | The CRAN installer, run as a standard user, installs into your own file area (by default `%LOCALAPPDATA%\Programs`) |
+| An IDE | Positron's 'user level install' or VS Code's 'User setup', both from the vendor's download page |
+| Git | The 'Portable' edition of Git for Windows, unzipped into your own folder |
+| Quarto | The `.zip` archive from Quarto's download page, instead of the `.msi` installer |
+| The GitHub CLI (`gh`) | The precompiled `.zip` from the GitHub CLI's releases page |
+
+Two things on Windows need an administrator: WSL, which
+@sec-workstation offers as an alternative route, and Docker (see
+below).
+
+On **macOS**, R from CRAN, Apple's command-line tools (which bring
+Git), and Homebrew all install into system folders and ask for an
+administrator password. Ask IT to install R, the command-line tools,
+and Quarto; the IDE can go into your own Applications folder.
+
+If neither route is open, work in a browser: the department's
+RStudio Server or Posit Workbench if it has one, Posit Cloud, or
+GitHub Codespaces. The Docker chapters need an environment that can
+run containers, which not every one of these provides; ask before
+week 4.
+Instructors should send an IT request for the tools above a week
+before the toolkit chapters begin.
+
+### Windows: R is not on the `PATH` {#install-windows-path}
+
+The CRAN installer does not add R to the `PATH`, the list of
+folders a terminal searches for programs. `R --version` then fails
+with 'command not found' in Git Bash, and so does every `Rscript`
+command in this book. Add R's `bin` folder to your user `PATH`
+(search the Start menu for 'Edit environment variables for your
+account'; a standard user may do this). The folder is
+`C:\Program Files\R\R-4.6.2\bin` for an administrator install, or
+`%LOCALAPPDATA%\Programs\R\R-4.6.2\bin` for one into your own file
+area, with your version number in place of 4.6.2. Alternatively,
+install R with `rig` (@sec-workstation-install), which manages the
+`PATH` for you.
+
+Two more Windows traps catch the first command of most chapters.
+In PowerShell, `r` is a built-in alias for `Invoke-History`, and
+PowerShell does not distinguish upper case, so typing `R` repeats
+your last command instead of starting R. Type `R.exe` there, and
+`where.exe R` instead of `where R`. This book's shell commands
+assume Git Bash, where neither problem arises. Second, Git for
+Windows by default rewrites line endings when it checks files out.
+The book's repository tells Git to leave the HF-HOME files alone,
+so they arrive byte for byte as published; @sec-git-teams shows
+how to give your own repositories the same rule.
+
+### macOS: let `zsh` ignore comments {#install-zsh-comments}
+
+The commands in this book often end in a comment, as in
+`pwd   # where am I?`. The macOS Terminal runs `zsh`, which by
+default does not treat `#` as the start of a comment when you type
+or paste a command. That command fails with
+`zsh: unknown file attribute: h`. Run this once:
+
+```bash
+echo 'setopt interactivecomments' >> ~/.zshrc
+```
+
+Then open a new Terminal window. `zsh` now ignores everything after
+`#`, as `bash` does.
+
+### The GitHub command-line tool {#install-gh}
+
+@sec-git-solo creates repositories with `gh`, GitHub's command-line
+tool. Install it with `brew install gh` on macOS,
+`winget install --id GitHub.cli --source winget` on Windows (or the
+`.zip` above), or from the apt repository given on
+<https://cli.github.com> on Ubuntu and Debian. Then, once per
+machine, run:
+
+```bash
+gh auth login
+```
+
+Accept the defaults (GitHub.com, HTTPS, and 'Login with a web
+browser'). This also sets Git up to push to GitHub with the same
+login.
+
+### Docker {#install-docker}
+
+@sec-docker, in the fourth week of the one-quarter core, needs a
+machine that can run containers. Install Docker Desktop from
+<https://docs.docker.com/desktop/> on macOS and Windows, or Docker
+Engine from the same site on Linux. On Windows, Docker Desktop's
+default per-user installation needs no administrator rights.
+However, it runs on WSL 2, which an administrator must install, and
+on hardware virtualization, which must be enabled in the machine's
+firmware. Both are commonly switched off on managed laptops, so ask
+IT early.
+
+Docker Desktop is not free for everyone. As of November 2026,
+Docker's license makes it free for personal use, education,
+non-commercial open-source projects, and businesses with fewer
+than 250 employees and less than \$10 million in annual revenue. It
+requires a paid subscription for professional use in larger
+organizations and for government entities
+(<https://docs.docker.com/subscription/desktop-license/>). An
+analyst at a large company or a public agency should therefore ask
+which container tool the employer provides. Podman runs the same
+commands, and on a shared computing cluster Apptainer runs the
+same images (@sec-cloud-hpc).

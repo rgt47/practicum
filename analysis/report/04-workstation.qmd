@@ -48,8 +48,9 @@ pipeline_diagram('environment')
 **Reading time.** About 20 minutes, plus an hour or so of
 installing.
 
-**You'll need.** A terminal, and permission to install software on
-your machine. @sec-shell is an optional introduction to the
+**You'll need.** A terminal, a GitHub account, and either
+administrator rights or the routes that need none, both in
+[Before You Start](before-you-start.qmd#before-install). @sec-shell is an optional introduction to the
 terminal; this chapter gives every command it uses in full. The chapter loads no packages;
 the checklist at its end installs `renv` with
 `install.packages("renv")`.
@@ -196,7 +197,9 @@ the stable entry points as of 2026-10.
 
    ```bash
    # either: a single system R from the CRAN installer
-   brew install --cask r
+   # (the cask is r-app; 'brew install r' builds a different R
+   # from source)
+   brew install --cask r-app
 
    # or (better, and instead of the above): rig manages
    # multiple R versions
@@ -224,14 +227,20 @@ On Apple Silicon, use the `arm64` build of R; Homebrew lives in
 1. **Git for Windows** from `git-scm.com/download/win`. It also
    installs Git Bash, the `bash` terminal that @sec-shell uses.
    Its installer asks how to treat line endings. The default
-   (check out Windows-style, commit Unix-style) is right.
-   @sec-git-teams shows how a repository makes the rule explicit.
+   (check out Windows-style, commit Unix-style) is acceptable for
+   code, but it rewrites the bytes of every text file it checks
+   out. The book's repository declares its raw data exempt, so
+   Git leaves them alone; @sec-git-teams shows how to do the same
+   in your own repositories.
 2. **R** from `cran.r-project.org` (Download R for Windows, then
    'base'), or `rig` from its releases page, which also manages
    versions. Install **Rtools** as well, choosing the version
    that CRAN's Rtools page lists for your R. As of November 2026,
    Rtools45 serves R 4.5 and 4.6; there is no Rtools46. Rtools is
    needed whenever a package has to be compiled from source.
+   The CRAN installer does not put R on the `PATH`; add it as
+   [Before You Start](before-you-start.qmd#install-windows-path) shows, or
+   install with `rig`.
 3. **The IDE and Quarto** from the installers at
    `posit.co/download/rstudio-desktop/` (or Positron or VS Code)
    and `quarto.org/docs/get-started/`.
@@ -315,6 +324,11 @@ quarto --version
 The `quarto-required` key does not install anything. It makes a
 render on the wrong version stop with an error, instead of
 succeeding quietly with different output.
+
+Finally, install GitHub's command-line tool `gh` and run
+`gh auth login` once, as
+[Before You Start](before-you-start.qmd#install-gh) describes; @sec-git-solo
+uses it to create repositories.
 
 ::: {.callout-important title='LLM prompt'}
 A model can draft a bootstrap script for a new machine. The test
@@ -668,7 +682,7 @@ Later chapters point back here when they assume a working setup.
 
 | Check | Command | Ready when |
 |---|---|---|
-| R is installed and found | `R --version` | Prints R 4.4 or later, the version you meant to install |
+| R is installed and found | `R --version` | Prints R 4.4 or later, the version you meant to install (on Windows, R must first be on the `PATH`; see [Before You Start](before-you-start.qmd#install-windows-path)) |
 | Quarto finds its tools and R | `quarto check` | Every section ends in `OK`, and the R section lists `knitr` and `rmarkdown` |
 | Git knows who you are | `git config --list` | The list includes `user.name`, `user.email`, and `init.defaultBranch=main` |
 | A project's packages match its lockfile | `Rscript -e 'renv::status()'`, run in a project that uses `renv` | It reports no issues |
@@ -696,7 +710,7 @@ works in the same terminal. What is the likely cause?
 **Answer.** Quarto looks for R through the `PATH` and, on some
 systems, through `QUARTO_R`. A second installation, or an R the
 IDE knows about but the `PATH` does not, produces exactly this
-split. Run `which R` (or `where R` on Windows) to see which
+split. Run `which R` (or `where.exe R` on Windows) to see which
 executable the terminal finds. If you use `rig`, `rig default`
 makes one version the one both find. Otherwise, set `QUARTO_R` to
 the R you mean.
@@ -740,6 +754,8 @@ HISTFILE=~/.zsh_history
 HISTSIZE=10000
 SAVEHIST=10000
 setopt SHARE_HISTORY HIST_IGNORE_DUPS
+# treat '#' in a typed or pasted command as a comment
+setopt INTERACTIVE_COMMENTS
 
 # prompt: starship is a good default
 eval "$(starship init zsh)"

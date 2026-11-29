@@ -3837,6 +3837,160 @@ the preface rewrite. The `zz*` defects named in E and 24 were not
 re-tested against current versions (zztable1 0.8.0, zzpower 0.7.0,
 zzedc 1.1.0 locally).
 
+### 14.11 Phase N implementation record (2026-11-28)
+
+Branch `refactor/phase-n`, one commit, verified by a full render of
+HTML and PDF with the frozen results of every touched chapter with
+code deleted first, so that their code re-executed (01, 02b, 03, 04,
+04b, 05, 05b, 09, 15, 17, 18, 20, 25b, 25d).
+
+**Core self-containment (decision 25a; R1-014, R1-039, R1-124,
+R1-170, R1-232, R1-238, R1-096).**
+
+- 03's intake section moved into 01-why as 'Before any code: the
+  intake conversation', placed after 'Reproducibility is not
+  correctness' so that Phase O's rewrite of the opening does not
+  touch it. It keeps the id `sec-team-science-intake` (cited from
+  02b, 18, 25, 25d, F, and G) and carries Dr. X's email, the intake
+  questions, the red flags, the worked intake document with the
+  immortal-time landmark, the Verification, the LLM prompt, the
+  Check, and the second-email exercise (now 01 exercise 6; 01's
+  cumulative exercises are now 7 and 8). The three-registers table
+  (`tbl-team-science-verbs`) moved with it as 'What a result
+  supports'. 01 gained Habit 11 among its rules of thumb.
+- 03 keeps the role-play as a new section 'Intake as a performance'
+  (`sec-team-science-intake-practice`); its opening now recalls the
+  intake instead of repeating Dr. X's email, and its exercises are
+  renumbered 1 to 8 in document order (they previously ran 1 to 6,
+  then 9, 7, 8).
+- Words: 01-why 6,099 to 8,230 (+2,131, against the decision's
+  estimate of about 1,500, because the whole section moved with its
+  worked example, prompt, and exercise); 03 9,752 to 7,860.
+- Cards: 02b, 18, 25b, 25d cite `sec-team-science-intake` or 02b
+  instead of 03 and 02c; 15 and 20 no longer require 14-types (15
+  points to its own leading-zeros Pitfall); 18's DMSP Verification
+  cites the Safe Harbor rule in 02b instead of 02c's worked release;
+  17 defines 'estimand' and 'intercurrent event' where it first
+  needs them, and its cumulative exercise 6 says to do it after
+  week 8; 25d's aggregation-harm row adds the core chapter
+  @sec-acquisition. R1-124's 16 item needed no change: `imap()` and
+  `walk2()` are already explained before use.
+- A script lists every `@sec-` reference on the twenty core cards
+  (`scratchpad/core-cards.py`). Before: 51 references, 12 resolving
+  outside the core. After: 51 references, 8 outside the core, each
+  explicitly labeled optional or outside the core (five to the
+  optional shell chapter, three to 14-types as further reading). The
+  check covers the cards only; in-text references in the core
+  chapters were fixed where the findings named them, not searched
+  exhaustively.
+- Preface: 14b now appears among the chapters outside the core, with
+  14-types and 12c named as first-quarter chapters; a sentence says
+  no core chapter depends on the chapters outside it. Part 3's 14b
+  bullet now says 'a repeated computation'.
+- *The November core change* (amends decision 16). Commit `e65549e`
+  (2026-11-09) moved renv, Docker, and the compendium into the first
+  quarter and marked the shell and databases chapters optional; the
+  core table's week 4 became Docker and the compendium. Decision 16's
+  list predates that commit; the core list in the preface is now the
+  authority.
+
+**Volume 3 (decision 26a; R1-294).** Retitled *Compliance, Analysis
+Plans, and Industry Practice* in `tools/build-volumes.py` and the
+three about pages, which now say that four of its chapters are in
+the one-quarter core, de-identification in the first week, so every
+course needs it. Volume 1's about page no longer claims to follow
+the whole first quarter. Output file names derive from the volume
+number, not the title, so no link changes. Re-measured after
+regenerating with `tools/build-volumes.py` and rendering each PDF
+(2026-11-29): Volume 1 778 pages, Volume 2 360, Volume 3 349
+(Phase L's build of 2026-11-27: 768, 352, 343). The single book is
+1,376 pages (Phase P: 1,368).
+
+**Render.** The first full render failed at 25c on a network
+timeout fetching the APA style from zotero.org (`csl:` in
+`_quarto.yml` is a URL); every re-executed chapter had already run.
+The second render was clean: no warnings, no unresolved references
+or missing citations, no literal entities in the PDF. Re-execution
+dropped two stale `_freeze` items: 02b's HTML library copies (02b
+has no code) and `fig-soln-17-5-1.png`, which no chunk in 17
+produces. The remote `csl:` makes every render depend on the
+network; a local copy of the style would remove that (Phase S).
+
+**Day zero (decision 29a).** The Before You Start page (from Phase
+L) gained 'Before you install': accounts and administrator rights;
+a table of Windows routes that need no administrator rights; the
+macOS routes that do; browser fallbacks and an instructor note;
+Windows `PATH`, the PowerShell `r` alias, and line endings; `zsh`
+comments; `gh` installation and `gh auth login`; Docker
+installation, WSL 2, virtualization, and Docker Desktop licensing.
+Chapters 04, 04b, 05, 05b, and 09 point to it. Findings: R1-049,
+R1-057, R1-052, R1-061, R1-073, R1-046, R1-044 (with decision 40),
+and R1-051 (`brew install --cask r-app`) in passing. R1-045 and
+R1-053 were already done (Phases L and P).
+
+- *Verified by running (this Mac, zsh 5.9.2).* A pasted
+  `pwd   # print working directory (where am I?)` fails in an
+  interactive `zsh` with `zsh: unknown file attribute: h`, both with
+  no startup files and with the system `/etc/zshrc`;
+  `setopt interactivecomments` fixes it (R1-046 was 'inferred').
+- *Verified by running (R1-052).* Cloning the repository with
+  `core.autocrlf=true` (Git for Windows' default) and no
+  `.gitattributes` changed seven of the eight HF-HOME CSVs (every
+  line CRLF, every SHA-256 different); with the new `.gitattributes`
+  (`* text=auto`, then `analysis/data/raw_data/** -text`) all eight
+  matched the source byte for byte. `git add --renormalize .` in a
+  scratch clone changed no file. This was a simulation on macOS with
+  Git's own setting, not a Windows checkout.
+- *Verified at the primary source, 2026-11-28.* R's Windows FAQ (the
+  installer puts no R executable on the `PATH`; a standard user
+  installs into `%LOCALAPPDATA%\Programs`); VS Code's Windows setup
+  page ('User setup' needs no administrator permissions); Positron's
+  download page (a 'user level install'); Git for Windows' download
+  page (a portable edition); Quarto 1.11.9 and gh 2.106.0 release
+  assets (Windows `.zip` archives); gh's install docs
+  (`brew install gh`, `winget install --id GitHub.cli --source
+  winget`); PowerShell's Invoke-History reference (alias `r`);
+  Microsoft's WSL install page (administrator PowerShell); Docker's
+  Windows install page (per-user installation needs no administrator
+  rights, needs WSL 2 at least 2.1.5 and firmware virtualization),
+  its Mac page (an FAQ on installing without administrator
+  privileges), and its license page (free under 250 employees and
+  \$10 million revenue, personal use, education, non-commercial open
+  source; paid for larger organizations and government entities);
+  Homebrew's API (cask `r-app`, former token `r`, R 4.6.2). The
+  review had assumed Docker Desktop needs administrator rights on
+  Windows; the per-user mode it now defaults to does not, so the page
+  says the blockers are WSL 2 and virtualization instead.
+- *Expert knowledge, not checked.* Where Windows and macOS show the
+  account type; that Homebrew and the CRAN macOS `.pkg` need an
+  administrator password; that an IDE can go in a user's own
+  Applications folder; GitHub Education's benefits; `gh auth login`'s
+  defaults; that a standard Windows user may edit their own `PATH`;
+  Podman as a drop-in for the Docker commands.
+
+**Decision made during the phase.**
+
+| # | Decision | Resolution |
+|---|---|---|
+| 40 | Is the shell chapter optional? (R1-044) | Keep 04b optional and the twenty-chapter table unchanged. Part II's introduction lists the five ideas the Git chapters assume, with links to 04b's sections (working directory and relative paths, `>` and `>>`, running a script) and a one-sentence rule for the fifth, shell quoting, which no chapter teaches; the preface and instructor guide say that readers new to the terminal should read 04b before 05. The alternative, putting 04b in the core, would add a third chapter to week 2. Recorded by the lead under the standing instruction to proceed; the author may reopen it. |
+
+**Not done.**
+
+1. *House rule 18.* No one has followed the core path on a clean,
+   non-admin Windows account or a clean macOS account. Every
+   Windows statement above rests on vendor pages and one simulation,
+   not on a Windows machine. Phase N is committed but not closed
+   until that test runs.
+2. *The CI test under `renv.lock`.* The deploy after Phase P reused
+   committed `_freeze/` results, so the verdict assertions have
+   still not run against the lockfile's package versions. That test
+   needs a pushed branch with `_freeze/` removed, which needs the
+   author's approval.
+3. Other setup findings in 04 not listed for Phase N (R1-050,
+   R1-054 Git's editor, R1-055, R1-056, R1-058 the `renv::status()`
+   row, R1-059) remain for Phase S; R1-047 and R1-048 in 04b
+   likewise.
+
 ## Principal sources
 
 - Dunlosky, J., et al. (2013). Improving students' learning with
