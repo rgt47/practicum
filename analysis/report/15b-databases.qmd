@@ -45,7 +45,7 @@ pipeline_diagram('acquire')
 ```
 
 ::: {.callout-note title='In this chapter'}
-**Reading time.** About 30 minutes.
+**Reading time.** About 40 minutes.
 
 **You'll need.** @sec-joins for join cardinality and the join
 checklist, and @sec-acquisition for the raw-data rule. The code
@@ -213,11 +213,68 @@ longer works.
 
 ## Querying with SQL and dbplyr {#sec-databases-query}
 
+```{r}
+#| label: db-unascertained
+#| include: false
+# The Pitfall's count of unascertained outcomes, and its claims that
+# AVG() divides by the non-missing values only and that COUNT(*) and
+# COUNT(column) disagree exactly by the missing values.
+n_unascertained <- dbGetQuery(con, "
+  SELECT COUNT(*) - COUNT(event_30d) AS n FROM outcomes")$n
+local({
+  check <- dbGetQuery(con, "
+    SELECT AVG(event_30d) AS avg_sql,
+           1.0 * SUM(event_30d) / COUNT(event_30d) AS by_count
+    FROM outcomes")
+  outcomes_r <- read_hf("outcomes.csv")
+  stopifnot(n_unascertained > 0,
+            n_unascertained == sum(is.na(outcomes_r$event_30d)),
+            isTRUE(all.equal(check$avg_sql, check$by_count)))
+})
+```
+
 ### A first `SELECT`
 
 A `SELECT` statement names the columns, the source tables, and
-optional filtering, joining, grouping, and ordering. The query
-below counts patients and 30-day events by arm.
+optional filtering, joining, grouping, and ordering. Start with one
+table and one grouping. The query below counts the rows of
+`randomization` in each arm:
+
+```{r}
+#| label: db-sql-count
+dbGetQuery(con, "
+  SELECT arm, COUNT(*) AS n
+  FROM randomization
+  GROUP BY arm
+")
+```
+
+`FROM` names the table. `GROUP BY arm` splits its rows into one
+group per arm, `COUNT(*)` counts the rows in each group, and
+`AS n` names the result column. Every column in the `SELECT` list
+is either a grouping column or an aggregate such as `COUNT()`.
+
+Next, a join with no aggregation. `FROM randomization AS r` gives
+the table a short alias, `r`, so that `r.arm` means 'the column
+`arm` of `randomization`'. `JOIN outcomes AS o ON ...` keeps the
+pairs of rows whose `patient_id` agrees, which is `dplyr`'s
+`inner_join()`. `ORDER BY` and `LIMIT` show the first five rows in
+a stated order:
+
+```{r}
+#| label: db-sql-join
+dbGetQuery(con, "
+  SELECT r.patient_id, r.arm, o.ascertained, o.event_30d
+  FROM randomization AS r
+  JOIN outcomes AS o
+    ON r.patient_id = o.patient_id
+  ORDER BY r.patient_id
+  LIMIT 5
+")
+```
+
+The two ideas combine. The query below joins the tables and then
+counts patients and 30-day events by arm.
 
 ```{r}
 #| label: db-sql
@@ -243,9 +300,9 @@ data frame, which is what you want for a small summary.
 
 ::: {.callout-warning title='Pitfall'}
 **SQL aggregates skip missing values without saying so.** `AVG()`
-above divides by the ascertained patients only, because the 163
-unascertained outcomes are `NULL`. In R, `mean()` on the same
-column returns `NA` and forces a decision. In SQL the decision has
+above divides by the ascertained patients only, because the
+`r n_unascertained` unascertained outcomes are `NULL`. In R,
+`mean()` on the same column returns `NA` and forces a decision. In SQL the decision has
 already been made, and it changes the denominator. `COUNT(*)`
 counts rows and `COUNT(column)` counts non-missing values. The two
 disagree exactly when values are missing. State which denominator
@@ -338,6 +395,63 @@ check any row of it against your own database.
 | `ROW_NUMBER() OVER (PARTITION BY g ORDER BY t)` | `group_by(g) \|> window_order(t) \|> mutate(row_number())` | `window_order()` exists only in `dbplyr` |
 
 : SQL clauses and their `dplyr` equivalents. {#tbl-sql-dplyr}
+
+The last row is a *window function*. An aggregate such as
+`COUNT(*)` collapses each group to one row. A window function
+instead computes a value for every row from the other rows of its
+group, its *window*, and keeps all the rows. `PARTITION BY` names
+the groups, and `ORDER BY` inside `OVER ( )` orders the rows within
+each one. The query below numbers each patient's visits from the
+most recent backward, for the first two patients:
+
+```{r}
+#| label: db-window
+dbGetQuery(con, "
+  SELECT patient_id, visit_type, visit_day,
+         ROW_NUMBER() OVER (PARTITION BY patient_id
+                            ORDER BY visit_day DESC) AS k
+  FROM visits
+  WHERE patient_id IN ('0001', '0002')
+  ORDER BY patient_id, k
+")
+```
+
+`k` restarts at 1 for each patient, so keeping the rows with
+`k = 1` keeps each patient's most recent visit. A `WHERE` clause
+cannot refer to `k`, because `WHERE` runs before the window is
+computed. The filter therefore goes in an outer query that reads
+the inner one as a table:
+
+```{r}
+#| label: db-window-last
+last_visit <- dbGetQuery(con, "
+  SELECT patient_id, visit_type, visit_day
+  FROM (
+    SELECT patient_id, visit_type, visit_day,
+           ROW_NUMBER() OVER (PARTITION BY patient_id
+                              ORDER BY visit_day DESC) AS k
+    FROM visits
+  )
+  WHERE k = 1
+")
+head(last_visit)
+```
+
+```{r}
+#| label: db-window-guard
+#| include: false
+# 'keeps each patient's most recent visit': one row per patient, at
+# that patient's largest visit_day.
+local({
+  by_r <- read_hf("visits.csv") |>
+    summarize(last_day = max(visit_day), .by = patient_id)
+  both <- inner_join(last_visit, by_r, by = "patient_id",
+                     relationship = "one-to-one")
+  stopifnot(nrow(last_visit) == nrow(by_r),
+            !anyDuplicated(last_visit$patient_id),
+            all(both$visit_day == both$last_day))
+})
+```
 
 ### Exercises
 
@@ -455,7 +569,7 @@ was re-run with a different value, and no rule in the data can
 resolve it. Patient `2433` has laboratory results and was never
 randomized.
 
-### Two errors that nearly cancel
+### A duplicate the count catches, and an orphan it cannot see
 
 Now consider the join a typical user of the warehouse would write.
 It asks for the discharge NT-proBNP (N-terminal pro-B-type
@@ -479,11 +593,29 @@ discharge_bnp <- dbGetQuery(con, "
 c(patients = n_patients, rows = nrow(discharge_bnp))
 ```
 
-The inner join dropped patient `2433`, whose visit is not in
-`visits`, and kept the duplicated row for patient `0373`. One row
-lost and one row gained leave a count that is off by one. That is
-easy to dismiss as close enough. The assertion does not dismiss
-it:
+```{r}
+#| label: db-join-count-guard
+#| include: false
+# 'the count is one too high' because of 0373's duplicate alone, and
+# 'The orphan 2433 never enters the count at all'.
+local({
+  rand_ids <- dbGetQuery(con, "SELECT patient_id FROM randomization")
+  stopifnot(nrow(discharge_bnp) == n_patients + 1,
+            length(unique(discharge_bnp$patient_id)) == n_patients,
+            discharge_bnp$patient_id[
+              duplicated(discharge_bnp$patient_id)] == "0373",
+            !"2433" %in% discharge_bnp$patient_id,
+            !"2433" %in% rand_ids$patient_id)
+})
+```
+
+The inner join kept the duplicated row for patient `0373`, so the
+count is one too high. The orphan `2433` never enters the count at
+all. It was never randomized, and its lab row has no visit in
+`visits`, so the join could not have produced a row for it and the
+expected count does not include it. Only the anti-join in the audit
+above finds it. A count that is off by one is easy to dismiss as
+close enough. The assertion does not dismiss it:
 
 ```{r}
 #| label: db-join-assert
@@ -494,10 +626,11 @@ stopifnot(nrow(discharge_bnp) == n_patients,
 
 ::: {.callout-warning title='Pitfall'}
 **A join that drops one row and duplicates another returns a
-count that looks right.** Here the errors leave the count off by
-one. On another extract they may cancel exactly, and `nrow()` alone
-then passes. Check uniqueness of the key (`HAVING COUNT(*) > 1`)
-and coverage in both directions (the `LEFT JOIN ... IS NULL`
+count that looks right.** Here only the duplicate moves the count.
+On another extract, a randomized patient with no discharge result
+would drop a row that the duplicate adds back, the two errors would
+cancel exactly, and `nrow()` alone would pass. Check uniqueness
+of the key (`HAVING COUNT(*) > 1`) and coverage in both directions (the `LEFT JOIN ... IS NULL`
 anti-join) as separate audits, not only the final count. These
 are the first three rows of @tbl-join-checklist, written in SQL.
 :::
@@ -831,9 +964,9 @@ record what the extract contained, because a warehouse changes.
 Records are corrected, late lab results arrive, and a patient
 withdraws consent and their rows are purged. Run the same query
 six months later and you get a different table, with no error. We
-therefore treat the extract, not the query, as the raw data
-(@sec-apis). Run the query once, deliberately, and write the result
-to a dated file. Keep the query text and a checksum of the file
+therefore treat the extract, not the query, as the raw data (the
+raw-data rule of @sec-acquisition). Run the query once,
+deliberately, and write the result to a dated file. Keep the query text and a checksum of the file
 beside it. The analysis reads the file, and the query stays as
 provenance.
 
@@ -905,8 +1038,9 @@ committed query is an instruction whose result depends on when it
 ran. A file in `data/raw/` does not change in that way. The dated
 extract with its query, row count, and checksum is what makes the
 analysis reproducible, and it is the file that gets archived.
-@sec-apis gives an acquisition script the same role for a
-different source.
+The raw-data rule (@sec-acquisition) is the same idea for files,
+and the chapter on web sources outside the core (@sec-apis) gives
+an acquisition script the same role for an API.
 :::
 
 ```{r}

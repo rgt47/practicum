@@ -202,7 +202,7 @@ SAP is the statistical analysis plan of @sec-analysis-plan).
 
 | A message that says what | A message that says why |
 |---|---|
-| update SEs | Switch to HC1 sandwich standard errors: residual plots show heteroscedasticity |
+| update SEs | Use heteroscedasticity-consistent (HC3) sandwich standard errors, as pre-specified in the SAP |
 | fix filter | Exclude SBP above 280 mmHg, per SAP section 6.2 |
 | changes | Drop site E visits before 2024-03: export bug confirmed by data manager |
 | Tuesday's work | (Three commits, one per change) |
@@ -488,17 +488,20 @@ person obtains them (@sec-deident-obligations).
 :::
 
 GitHub stopped accepting account passwords for Git operations in
-2021, so you authenticate in one of two ways.
+2021, so you authenticate in one of three ways.
 
 | Method | Setup | Use when |
 |---|---|---|
-| Personal access token (PAT) | Create a fine-grained token in your GitHub settings, limited to the repositories it needs, with an expiration date; or let `gh auth login` create and store one | You want the fastest start, or you work over HTTPS (HyperText Transfer Protocol Secure) |
+| `gh auth login` (easiest) | Run it once per machine and accept the defaults; it signs you in through the browser, stores a token in the system credential store; if `git push` still asks for a password, run `gh auth setup-git` to make Git use that token | You want the fastest start over HTTPS (HyperText Transfer Protocol Secure) |
+| Manual personal access token (PAT) | Create a fine-grained token in your GitHub settings, limited to the repositories it needs, with an expiration date; store it with `gitcreds::gitcreds_set()` from R or your operating system's credential manager, or Git asks for it at every push | You need a token scoped to particular repositories |
 | SSH (Secure Shell) key | `ssh-keygen -t ed25519 -C "you@example.com"`, then add the public key with `gh ssh-key add ~/.ssh/id_ed25519.pub` or in your GitHub settings | You push often from one machine; clone with `git@github.com:user/repo.git` URLs |
 
 : Authenticating to GitHub. {#tbl-git-solo-auth}
 
-Either works, and `gh auth login` handles the common case for
-both. GitHub's settings menus move from time to time. If a path in
+Any of them works, and `gh auth login` also sets up the SSH
+route if you choose SSH at its prompt. If SSH times out on a
+campus network that blocks port 22, use HTTPS, or GitHub's SSH
+host on port 443 (`ssh.github.com`). GitHub's settings menus move from time to time. If a path in
 its documentation has changed, search for 'personal access token'
 or 'SSH keys'.
 
@@ -544,7 +547,7 @@ internal milestones such as results sent to the principal
 investigator (PI).
 
 ```bash
-git tag -a v1.0 -m "Submitted to Journal of Biostatistics 2026-04"
+git tag -a v1.0 -m "Submitted to journal 2026-04"
 git push origin v1.0
 git tag
 git switch --detach v1.0
@@ -764,16 +767,16 @@ git merge sensitivity-mnar
 git branch -d sensitivity-mnar
 
 # week 8: submit
-git tag -a v1.0-jbs-submission -m "Submitted to JBS 2026-06-15"
-git push origin v1.0-jbs-submission
+git tag -a v1.0-submission -m "Submitted to journal 2026-06-15"
+git push origin v1.0-submission
 
 # week 22: revision request
-git diff v1.0-jbs-submission main --stat
-git switch --detach v1.0-jbs-submission
+git diff v1.0-submission main --stat
+git switch --detach v1.0-submission
 # rerun, compare with current main, decide what to change
 git switch main
-git tag -a v1.1-jbs-revision-1 -m "First revision JBS"
-git push origin v1.1-jbs-revision-1
+git tag -a v1.1-revision-1 -m "First revision to journal"
+git push origin v1.1-revision-1
 ```
 
 The `.gitignore` written on day 1 keeps rendered output, editor

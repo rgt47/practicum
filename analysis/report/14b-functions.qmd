@@ -67,12 +67,12 @@ the slide ships, not after someone asks why Site D has no number.
 ```{=latex}
 \begin{flushright}\small
 ```
-*Debugging is twice as hard as writing the code in the first
-place. Therefore, if you write the code as cleverly as possible,
-you are, by definition, not smart enough to debug it.*
+*Everyone knows that debugging is twice as hard as writing a
+program in the first place. So if you're as clever as you can be
+when you write it, how will you ever debug it?*
 
-[Brian W. Kernighan and Rob Pike]{.smallcaps}, *The Practice of
-Programming* (1999)
+[Brian W. Kernighan and P. J. Plauger]{.smallcaps}, *The Elements
+of Programming Style*, 2nd ed. (1978)
 ```{=latex}
 \end{flushright}
 ```
@@ -100,18 +100,20 @@ pipeline_diagram(c('wrangle', 'analyze'))
 **Reading time.** About 45 minutes.
 
 **You'll need.** @sec-wrangling for the `dplyr` verbs this chapter
-reuses, @sec-types for the messy site labels in the running
-example, and @sec-testing-unit for the `tinytest` assertions the
-last section connects to. The code uses:
+reuses, and @sec-types for the messy site labels in the running
+example. The last section uses three `tinytest` assertions and
+explains them where they appear; @sec-testing, later in the book,
+builds on them. The code uses:
 
 ```r
 library(dplyr)
 library(purrr)
 library(rlang)
+library(tinytest)
 ```
 
-and calls `tinytest` with its namespace. All three packages are
-installed in this book's environment.
+and calls `readr` with its namespace. All five packages are
+recorded in this book's `renv.lock`.
 
 **You'll be able to.**
 
@@ -125,8 +127,8 @@ installed in this book's environment.
 - Use `traceback()`, `browser()`, and `debugonce()` to find the
   line in your own function that produced a wrong answer, and know
   when `options(error = recover)` is the better tool.
-- Raise an error with `rlang::abort()` that carries a class and a
-  data payload, and read what `rlang::last_trace()` adds over
+- Raise an error with `rlang::abort()` that carries a class and
+  named data fields, and read what `rlang::last_trace()` adds over
   `traceback()`.
 - Test a function in isolation from the pipeline that calls it.
 
@@ -223,7 +225,7 @@ on a second subgroup, or a bug is found after the fact and must be
 fixed everywhere the faulty logic was pasted. 'Runs once' describes
 how the script is invoked. It says nothing about how many times its
 logic turns out to matter. The same observation motivates testing
-an analysis (@sec-testing-why).
+an analysis (later, @sec-testing-why).
 :::
 
 ### Exercises
@@ -329,12 +331,29 @@ returns, and nothing marks it as a special case.
 is.null(site_event_rate(hf_events, "nonexistent site"))
 ```
 
-A function that reaches the end of its body with nothing left to
-evaluate also returns `NULL`, invisibly. This is almost never the
-intended value. It is one of the most common sources of a `NULL`
-that propagates quietly into something downstream. The other
-common source is what happened above, a conditional with no
-`else`.
+The `NULL` from an `if` with no `else` is also invisible: the
+console prints nothing when the function returns it, so nothing on
+screen suggests that a value came back at all. A function whose
+last line is an assignment, such as `out <- summarize(...)`,
+returns the assigned value, also invisibly. That value is correct,
+but the call appears to have produced nothing until its result is
+stored or printed. Of the two, the invisible `NULL` is the
+dangerous one. It is almost never the intended value, and it is
+one of the most common sources of a `NULL` that propagates quietly
+into something downstream.
+
+```{r}
+#| label: functions-anatomy-visible-guard
+#| include: false
+# 'The NULL from an if with no else is also invisible' and 'returns
+# the assigned value, also invisibly'.
+local({
+  no_else <- withVisible(site_event_rate(hf_events, "nonexistent site"))
+  assigned <- withVisible((function() out <- 1)())
+  stopifnot(is.null(no_else$value), !no_else$visible,
+            assigned$value == 1, !assigned$visible)
+})
+```
 
 ::: {.callout-warning title='Pitfall'}
 **An `if` with no `else` is a `return(NULL)` with no evidence that
@@ -361,11 +380,13 @@ the body.
 
 2. Write `event_rate_or()`, which takes `data`, `site_name`, and a
    third argument `default` with no default value of its own set
-   in the signature, and returns `event_rate_or()`'s usual
-   computation when the site has rows, or `default` when it does
-   not. Call it once supplying `default = NA_real_` and once with no
-   third argument at all, and explain the second call's error in
-   terms of lazy evaluation.
+   in the signature, and returns the site's mean event rate when
+   the site has rows, or `default` when it does not. For a site
+   that does not exist, call it once supplying `default = NA_real_`
+   and once with no third argument at all, and explain the second
+   call's error in terms of lazy evaluation. Then call it for
+   `"Site A"` with no third argument, and explain why that call
+   succeeds.
 
 ::: {.callout-note collapse='true' title='Solution'}
 ```{r}
@@ -378,15 +399,36 @@ event_rate_or <- function(data, site_name, default) {
 }
 event_rate_or(hf_events, "nonexistent site", default = NA_real_)
 event_rate_or(hf_events, "nonexistent site")
+event_rate_or(hf_events, "Site A")
 ```
 
-`default` has no default value, so it is a promise with nothing to
-evaluate. The promise is never forced on the first call, because
-`site_name` matches and `return(default)` is never reached. On the
-second call the site is missing, so `return(default)` is reached.
-R then tries to evaluate the promise for `default`. It finds no
-value and no expression to compute it from, and raises 'argument
-"default" is missing, with no default'. In other words, under lazy
+```{r}
+#| label: functions-soln-2-guard
+#| include: false
+# 'the promise evaluates to NA', 'R raises the error', and the
+# "Site A" call without default 'succeeds'.
+local({
+  missing_site <- tryCatch(event_rate_or(hf_events, "nonexistent site"),
+                           error = conditionMessage)
+  site_a <- event_rate_or(hf_events, "Site A")
+  stopifnot(
+    is.na(event_rate_or(hf_events, "nonexistent site",
+                        default = NA_real_)),
+    grepl('argument "default" is missing', missing_site),
+    is.numeric(site_a), !is.na(site_a)
+  )
+})
+```
+
+`default` has no default value, so if it is not supplied it is a
+promise with nothing to evaluate. On the first call the site has no
+rows, so `return(default)` is reached. `default` was supplied, so
+the promise evaluates to `NA`. On the second call the same line is
+reached, but now `default` has no value and no default expression
+to compute it from, and R raises 'argument "default" is missing,
+with no default'. The third call omits `default` too, yet it
+succeeds: Site A has rows, so `return(default)` is never reached
+and the promise is never forced. In other words, under lazy
 evaluation an unsupplied argument with no default is not an error
 until the moment it is actually needed.
 :::
@@ -489,6 +531,67 @@ previous call left behind. `ls(environment(counter))` shows `n`
 there. It is invisible from the top level because `local()` did not
 expose any of the names created inside it.
 :::
+
+### Names inside `dplyr` verbs
+
+Every function in this chapter so far has written
+`filter(data, site == site_name)`. Inside `filter()` and the other
+`dplyr` verbs, a bare name is looked up among the columns of the
+data first, and only then in the function's environment. This is
+*data masking*. It is what lets you write `site` rather than
+`data$site`, but it also means that `site_name` refers to the
+argument only as long as the data have no column of that name.
+Give the table such a column, and the function quietly filters on
+it instead:
+
+```{r}
+#| label: functions-scoping-masking
+hf_events_labeled <- mutate(hf_events, site_name = "Site A")
+site_event_rate(hf_events_labeled, "Site B")
+site_event_rate(hf_events, "Site A")
+```
+
+```{r}
+#| label: functions-scoping-masking-guard
+#| include: false
+# 'the call asked for Site B and returned Site A's numbers'.
+local({
+  masked <- site_event_rate(hf_events_labeled, "Site B")
+  stopifnot(identical(masked, site_event_rate(hf_events, "Site A")),
+            !identical(masked, site_event_rate(hf_events, "Site B")))
+})
+```
+
+The call asked for Site B and returned Site A's numbers, with no
+error and no warning. The `.env` pronoun says that a name is to be
+taken from the environment, never from the data:
+
+```{r}
+#| label: functions-scoping-env
+site_event_rate_env <- function(data, site_name) {
+  site_data <- filter(data, site == .env$site_name)
+  if (nrow(site_data) > 0) {
+    summarize(site_data, n = n(),
+              event_rate = mean(event_30d, na.rm = TRUE))
+  }
+}
+site_event_rate_env(hf_events_labeled, "Site B")
+```
+
+```{r}
+#| label: functions-scoping-env-guard
+#| include: false
+stopifnot(identical(site_event_rate_env(hf_events_labeled, "Site B"),
+                    site_event_rate(hf_events, "Site B")))
+```
+
+Write `.env$` for an argument used inside a `dplyr` verb in any
+function that may meet data you did not build. The opposite
+problem, a function that takes a *column* name from its caller, is
+handled by `{{ }}` and `.data[[ ]]`, which the 'Writing your own
+verbs' subsection of @sec-wrangling-shapes introduces. The rest of
+this chapter keeps the shorter form, because its data never have a
+`site_name` column.
 
 ### Exercises
 
@@ -925,8 +1028,9 @@ It is the right tool when you do not yet know which function is at
 fault, which describes most real debugging. `browser()` and
 `debugonce()` are the right tools once you already suspect one.
 Reset it with `options(error = NULL)` when you are done. Otherwise
-it stays armed for the rest of the session and surprises the next
-person who sees your `.Rprofile`.
+it stays armed for the rest of the session. Do not put it in a
+project's `.Rprofile`: there it is armed in every session started
+in the project, including your collaborators' sessions.
 
 ::: {.callout-important title='LLM prompt'}
 An agent can narrow where to look before you open the debugger
@@ -975,13 +1079,12 @@ tells you why.
 
 ### Exercises
 
-6. Using `browser()`, find why `clean_sbp()` below returns `-99` for
-   one value instead of `NA`. (Hint: the condition compares a
-   trimmed string against an untrimmed one.)
+6. Using `browser()`, find why `clean_sbp()` below returns `-99`
+   instead of `NA` for both missing-value codes. (Hint: the
+   condition compares a trimmed string against an untrimmed one.)
 
 ```{r}
 #| label: functions-ex6-setup
-#| eval: false
 clean_sbp <- function(x) {
   trimmed <- trimws(x)
   x[trimmed == "-99 "] <- NA
@@ -990,12 +1093,21 @@ clean_sbp <- function(x) {
 clean_sbp(c("120", "-99 ", "-99"))
 ```
 
+```{r}
+#| label: functions-ex6-setup-guard
+#| include: false
+# 'returns -99 instead of NA for both missing-value codes'.
+stopifnot(identical(clean_sbp(c("120", "-99 ", "-99")),
+                    c(120, -99, -99)))
+```
+
 ::: {.callout-note collapse='true' title='Solution'}
 Insert `browser()` after the `trimmed <- trimws(x)` line and inspect
 `trimmed`. It is `c("120", "-99", "-99")`. Trimming removed the
 trailing space, so `trimmed == "-99 "` (with a trailing space in
-the pattern) matches neither element. The fix compares like with
-like:
+the pattern) matches no element, and nothing is set to `NA`.
+`as.numeric()` then ignores the surrounding space and turns both
+`"-99 "` and `"-99"` into `-99`. The fix compares like with like:
 
 ```{r}
 #| label: functions-soln-6
@@ -1070,14 +1182,15 @@ time. A caller that wants to catch only `hf_bad_stratum` errors,
 and let every other error propagate, writes `tryCatch(expr,
 hf_bad_stratum = handler)`. Matching on a message substring instead
 breaks as soon as the wording changes. That is the kind of brittle
-test @sec-testing-smells warns against, now in production code
+test that @sec-testing-smells, later in the book, warns against,
+now in production code
 rather than a test file.
 
 **What `rlang::last_trace()` adds.** `traceback()` shows the raw
 call stack. `rlang::last_trace()`, called after an error raised by
 `abort()`, shows the same information as a tree of nested calls.
-The condition object it stores also keeps `abort()`'s data payload
-accessible:
+The condition object it stores also keeps the named fields passed
+to `abort()`, such as `bad_values`, accessible:
 
 ```{r}
 #| label: functions-errors-last-trace
@@ -1166,10 +1279,35 @@ The base version does the same job in roughly the same number of
 lines. However, each piece is a detail that `abort()` supplies by
 default: the three-element class vector, and the `message` and
 `call` fields a condition object must have. Each detail is also a
-place to get the base version subtly wrong. For example, leaving
-`"condition"` out of the class vector breaks `tryCatch()`
-entirely, and silently, until someone tries to catch it.
+place to get the base version subtly wrong. For example, leave
+`"condition"` out of the class vector and `stop()` no longer
+recognizes the object as a condition. The call still fails loudly,
+but with a generic `simpleError` whose message is about
+`conditionMessage()`, not about the stratum. No handler for
+`hf_bad_stratum` fires, and `bad_values` is lost. The failure is
+not silent. It is misclassified, which is harder to diagnose.
 :::
+
+```{r}
+#| label: functions-soln-7-guard
+#| include: false
+# 'a generic simpleError whose message is about conditionMessage(),
+# not about the stratum. No handler for hf_bad_stratum fires'.
+local({
+  no_condition <- structure(
+    class = c("hf_bad_stratum", "error"),
+    list(message = "unrecognized ef_stratum value(s): reduced ef",
+         call = NULL, bad_values = "reduced ef")
+  )
+  caught <- tryCatch(stop(no_condition),
+                     hf_bad_stratum = function(e) "by class",
+                     error = function(e) e)
+  stopifnot(inherits(caught, "simpleError"),
+            !inherits(caught, "hf_bad_stratum"),
+            grepl("conditionMessage", conditionMessage(caught)),
+            !grepl("ef_stratum", conditionMessage(caught)))
+})
+```
 
 ## Testing functions in isolation {#sec-functions-testing}
 
@@ -1178,12 +1316,22 @@ data frame built for the purpose, and not only inside the pipeline
 that would normally call it. `site_event_rate_strict()`, for
 example, has been run with the full `hf_events` table, with a
 vector of mismatched labels, and, below, with a three-row fixture
-built by hand. @sec-testing-unit makes the argument at length. In
-brief, a function is far easier to get right, and to debug when it
-is wrong, when its tests call it directly with inputs you chose.
-It is much harder when the only evidence of its behavior is
+built by hand. A function is far easier to get right, and to debug
+when it is wrong, when its tests call it directly with inputs you
+chose. It is much harder when the only evidence of its behavior is
 whatever the full pipeline happens to produce from this week's
 data.
+
+The tests below use the `tinytest` package. Each of its assertions
+checks one claim and prints `PASSED` or `FAILED` with the call that
+was checked. `expect_equal(current, target)` compares a computed
+value with the one you expect. `expect_error(expr, pattern = )`
+passes only if `expr` raises an error whose message matches
+`pattern`. `expect_silent(expr)` passes only if `expr` raises
+neither an error nor a warning. The optional `info =` argument
+labels what the assertion is for. @sec-testing-unit, later in the
+book, makes the full argument for unit tests and builds on these
+three assertions.
 
 ```{r}
 #| label: functions-testing-unit
@@ -1229,8 +1377,8 @@ copied from the wrong table. Writing the test needs only the
 function and a few rows built to exercise exactly the branch in
 question. No pipeline, join, or file on disk is needed. Isolate the
 function from everything around it before you decide whether it is
-correct. Then let the integration layer of
-@sec-testing-correctness confirm that the isolated pieces still
+correct. Then let an integration layer (later,
+@sec-testing-correctness) confirm that the isolated pieces still
 work correctly once they are wired together.
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -1286,9 +1434,22 @@ expect_silent(check_stratum(hf_rand$ef_stratum))
 
 `expect_silent()` is the right assertion for 'raises no error'.
 `expect_true(TRUE)` after a bare call is not. `expect_silent()`
-fails if the call produces an error, a warning, or even a message.
-That is closer to the actual claim ('the real column is clean')
-than merely confirming that the function returned.
+fails if the call raises an error or a warning (a message does not
+make it fail). That is closer to the actual claim ('the real
+column is clean') than merely confirming that the function
+returned.
+
+```{r}
+#| label: functions-soln-8-guard
+#| include: false
+# 'fails if the call raises an error or a warning (a message does not
+# make it fail)', checked against the installed tinytest.
+stopifnot(
+  isFALSE(as.logical(tinytest::expect_silent(stop("e")))),
+  isFALSE(as.logical(tinytest::expect_silent(warning("w")))),
+  isTRUE(as.logical(tinytest::expect_silent(message("m"))))
+)
+```
 :::
 
 ## Rules of thumb
@@ -1311,7 +1472,7 @@ than merely confirming that the function returned.
 4. **Habit 8: make the quiet failure loud.** A function that returns
    `NULL`, or a mean computed over the wrong rows, produces a
    plausible-looking answer with no error. `rlang::abort()` with a
-   class and a data payload turns a violated assumption into a
+   class and named data fields turns a violated assumption into a
    condition that code can catch, not only a message a human might
    miss.
 5. **Test a function directly before trusting what the pipeline
@@ -1322,7 +1483,8 @@ than merely confirming that the function returned.
 
 ## Cumulative practice
 
-9. *Cumulative (uses @sec-testing-ci).* Take the fixed
+9. *Cumulative (uses @sec-testing-ci, later in the book; do it
+   after that chapter).* Take the fixed
    `site_event_rate_strict()`, write it and its `tinytest` file into
    a small package or script directory, and add a GitHub Actions
    workflow (@sec-ci-anatomy) that runs the tests on every push.
@@ -1353,7 +1515,7 @@ than merely confirming that the function returned.
 | Pause inside a function, every call | `browser()` inside the body | Not knowing what to add until you see the state |
 | Pause once, no file edit | `debugonce(f)` | A `browser()` call left behind in committed code |
 | Pause at the first uncaught error, any function | `options(error = recover)` | Having to guess which function to instrument first |
-| Raise a catchable, data-carrying error | `rlang::abort(msg, class = "...", data = ...)` | A `stop()` message a caller can only parse as text |
+| Raise a catchable, data-carrying error | `rlang::abort(msg, class = "...", field = value)`; any extra named argument becomes a field of the condition | A `stop()` message a caller can only parse as text |
 | See a readable, nested call tree | `rlang::last_trace()` | Reconstructing nesting from a flat `traceback()` |
 | Test one function, not the pipeline | A hand-built fixture plus `tinytest::expect_*()` | A bug the full pipeline happens not to exercise |
 

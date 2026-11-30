@@ -406,6 +406,14 @@ stopifnot(!anyNA(crf_dates$dob), !anyNA(crf_dates$discharge_date),
 range(crf_dates$discharge_date)
 ```
 
+`across()` applies one function to each listed column. The
+function here is written `\(x) parse_site_date(x, site)`, R's
+shorthand (since R 4.1.0) for `function(x) parse_site_date(x, site)`:
+a small unnamed function that receives each column as `x`.[^lambda]
+
+[^lambda]: The `purrr`-style `~ parse_site_date(.x, site)` that
+    older code uses means the same thing.
+
 ```{r}
 #| label: wrangle-dates-lazy
 #| include: false
@@ -420,8 +428,11 @@ The tempting alternative is one call to
 `lubridate::parse_date_time()` with a list of orders. On this file
 it returns a date for every row, and `r length(lazy_wrong)` of them
 are wrong: Site D's `r crf_raw$discharge_date[lazy_wrong[1]]`
-becomes `r format(lazy_dates[lazy_wrong[1]])`. @sec-types takes up
-why ambiguous formats misparse and how to detect it.
+becomes `r format(lazy_dates[lazy_wrong[1]])`. That value is not
+ambiguous, since its month is spelled out. @sec-types shows why a
+multi-order parse misreads even an unambiguous value like this
+one, why the genuinely ambiguous `MM/DD/YYYY` dates of Site C are
+a different risk, and how to count the values at risk.
 
 ```{r}
 #| label: wrangle-dates-lazy-guard
@@ -860,12 +871,24 @@ Two judgments in the script belong to the analysis rather than to
 the code. First, the flow does not define the analysis population.
 HF-HOME is analyzed as randomized, so the primary analysis includes
 all `r format(nrow(on_list), big.mark = ",")` patients on the
-list. The last two steps describe the subset with complete vital
-signs that a covariate-adjusted sensitivity analysis would use.
-Reporting its
+list. The last two steps describe the subset with complete
+discharge vital signs, the subset a complete-case covariate-adjusted
+analysis would use. Reporting its
 `r format(nrow(on_list) - nrow(with_vitals), big.mark = ",")`
-exclusions is what lets a reader judge it. @sec-missing explains
-why dropping them is not a neutral act.
+exclusions is what lets a reader judge it. The vitals are measured
+at the index discharge, which is the randomization date, so they
+are baseline covariates. A covariate-adjusted analysis would
+rather impute a missing one, for example with the pooled mean,
+than drop the patient [@white2005adjusting]; @sec-missing-single
+explains why.
+
+```{r}
+#| label: wrangle-worked-vitals-guard
+#| include: false
+# The sentences 'Reporting its N exclusions' and the Check's 'would
+# discard N patients' assume the subset is a proper subset.
+stopifnot(nrow(with_vitals) < nrow(on_list), nrow(with_vitals) > 0)
+```
 
 Second, `age_group` is derived *beside* `age`, not in place of it.
 Grouping age is a legitimate display choice for a table of
@@ -940,12 +963,25 @@ table ends at `r format(nrow(with_vitals), big.mark = ",")`. What
 do you answer?
 
 **Answer.** The flow table describes a subset, not the analysis
-population. The trial is analyzed as randomized. Every randomized
-patient is therefore in the primary analysis, whether or not a
-discharge vital sign was recorded. Excluding patients by a
-post-randomization measurement would break the comparison that
-randomization created. The subset with complete vital signs serves
-a sensitivity analysis, and the table reports what it lost.
+population. The trial is analyzed as randomized, so every
+randomized patient is in the primary analysis, whether or not a
+discharge vital sign was recorded. The discharge vitals are
+measured at randomization. Dropping the patients who lack one
+would not bias the comparison between arms, because whether a
+baseline value is missing cannot depend on an arm not yet
+assigned. It would, however, discard
+`r format(nrow(on_list) - nrow(with_vitals), big.mark = ",")`
+patients and change the population the estimate describes. A
+covariate-adjusted analysis should impute a missing baseline
+covariate (for example, with the pooled mean) rather than drop
+the patient (@sec-missing-single).
+
+```{r}
+#| label: wrangle-check-vitals-guard
+#| include: false
+# 'would discard N patients' needs a proper, nonempty subset.
+stopifnot(nrow(with_vitals) < nrow(on_list), nrow(with_vitals) > 0)
+```
 :::
 
 ## Rules of thumb

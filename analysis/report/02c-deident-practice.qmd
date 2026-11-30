@@ -261,10 +261,16 @@ counts only if every condition holds.
 direct <- c("patient_id", "mrn", "first_name", "last_name", "dob",
             "zip", "phone", "discharge_date")
 
+has_dates <- function(d) {
+  date_text <- "^\\d{4}-\\d{2}-\\d{2}|^\\d{1,2}/\\d{1,2}/\\d{2,4}"
+  purrr::some(d, \(x) inherits(x, c("Date", "POSIXt")) ||
+    (is.character(x) && any(grepl(date_text, x))))
+}
+
 stopifnot(
   nrow(release_sh) == nrow(phi),
   !any(direct %in% names(release_sh)),
-  !any(vapply(release_sh, inherits, logical(1), "Date")),
+  !has_dates(release_sh),
   all(is.na(release_sh$birth_year[release_sh$age == "90+"])),
   !any(release_sh$zip3 %in% restricted_zip3),
   !anyDuplicated(release_sh$subject_id)
@@ -278,15 +284,19 @@ c(aged_90_plus = sum(release_sh$age == "90+"),
 `r sum(release_sh$zip3 == "000")` patients have their ZIP prefix
 set to `000`. The assertions check structure, not risk: they
 confirm that the eighteen categories are gone, which is all Safe
-Harbor promises.
+Harbor promises. `has_dates()` looks for date-times and for dates
+still stored as text, the usual forms in a raw extract, as well
+as `Date` columns; a date written in some other format would
+still pass it.
 :::
 
 ::: {.callout-warning title='Pitfall'}
 **Pooling ages over 89 and keeping the birth year undoes the
 pooling.** A release with `age = "90+"` and `birth_year = 1931`
 beside a discharge year of 2025 states the age exactly. Safe
-Harbor removes 'any date element, including the year' that would
-reveal an age over 89, which is why `birth_year` is set to `NA`
+Harbor removes 'all elements of dates (including year)
+indicative of such age' (45 CFR 164.514(b)(2)(i)(C)), meaning an
+age over 89, which is why `birth_year` is set to `NA`
 for those patients above, and why the assertion checks it. The
 same leak runs through any pair of retained columns whose
 difference is an age.
@@ -300,11 +310,25 @@ later extracts link to the same key without a lookup table. It
 also shifts each patient's dates by one random per-patient
 offset, which preserves intervals while hiding the calendar
 dates. The salt is read from an environment variable, so that it
-never enters the repository. The fallback string exists only so
-that the book renders. The seed before the offsets, like the one
+never enters the repository, and the script stops if the variable
+is not set: a silent fallback salt would be a published salt, and
+every key could then be regenerated from a list of record
+numbers. To render, the book sets a demonstration salt in a
+hidden chunk; a real release script has no such line. The seed
+before the offsets, like the one
 before the crosswalk, serves only this demonstration: real
 offsets are drawn once from an unrecorded source and stored
 apart from the project, with the crosswalk.
+
+```{r}
+#| label: deident-expert-demo-salt
+#| include: false
+# The book's render has no secret salt; set a demonstration one only
+# when none is set, so that the production code below runs as shown.
+if (!nzchar(Sys.getenv("HFHOME_SALT"))) {
+  Sys.setenv(HFHOME_SALT = "demo-salt-not-for-real-data")
+}
+```
 
 ```{r}
 #| label: deident-expert
@@ -314,7 +338,8 @@ link_key <- function(mrn, salt) {
                                      serialize = FALSE)) |>
     substr(1, 16)
 }
-salt <- Sys.getenv("HFHOME_SALT", "demo-salt-not-for-real-data")
+salt <- Sys.getenv("HFHOME_SALT")
+if (!nzchar(salt)) stop("HFHOME_SALT is not set")
 
 set.seed(20260424)
 offsets <- phi |>
@@ -380,7 +405,7 @@ linked <- visits_ed |>
 stopifnot(
   !anyDuplicated(release_ed$link_key),
   identical(linked$day, visits$visit_day),
-  any(vapply(release_ed, inherits, logical(1), "Date"))
+  has_dates(release_ed)
 )
 ```
 
@@ -682,9 +707,12 @@ Only the output, never the rows, crosses the boundary.
 ### The Five Safes
 
 TREs are usually organized around the **Five Safes**, a framework
-for data access first set out by Desai, Ritchie, and Welpton
-[-@desai2016fivesafes]. Each 'safe' is a separate control, and a
-breach of any one undoes the protection the other four provide.
+for data access set out in a widely cited form by Desai,
+Ritchie, and Welpton
+[-@desai2016fivesafes]. Each safe is a separate control. They are
+set together: a less de-identified dataset can be made usable by
+stronger settings, people, and output checks, and no single safe
+is sufficient on its own.
 
 | Safe | Governs | HF-HOME example |
 |---|---|---|
@@ -745,13 +773,16 @@ overall_rate
 A coordinating analyst who never sees a single patient's record
 can still compute the overall 30-day event rate of
 `r scales::percent(overall_rate, accuracy = 0.1)` from these ten
-numbers, five counts and five event totals. A federated analysis
-cannot as easily do anything that needs a joint distribution
-across sites, such as an interaction between site and a
-patient-level covariate. That kind of question either stays
-within one site or is negotiated as a further, specific summary
-that each site is willing to release. It is not answered with
-row-level data.
+numbers, five counts and five event totals. A single pass of
+summaries like these handles rates and fixed-effect pooling. A
+pooled regression needs several rounds, in which each site
+returns its score and information for the current coefficients
+and the coordinator updates them; established systems such as
+DataSHIELD do this without moving rows. Anything that needs rows
+from two sites together, such as matching the same patient
+across sites, does not federate. Such a question is negotiated
+as a further, specific summary that each site is willing to
+release, or it is not answered.
 
 ```{r}
 #| label: deident-tre-federated-guard
@@ -949,6 +980,7 @@ trial <- rand |>
 
 fit_real <- glm(event_30d ~ arm + ef_pct, data = trial, family = binomial)
 or_real <- exp(coef(fit_real)["armHome health"])
+or_real_ci <- exp(confint.default(fit_real)["armHome health", ])
 
 set.seed(1)
 trial_naive <- trial |>
@@ -961,11 +993,13 @@ c(real_odds_ratio = round(or_real, 2),
   naive_synthetic_odds_ratio = round(or_naive, 2))
 ```
 
-The real data show an odds ratio of `r round(or_real, 2)` for
-home-health visits, consistent with the protective effect the
-trial was built to find. The naively synthesized data show a
-ratio of `r round(or_naive, 2)`. Shuffling `arm` destroyed its
-association with the outcome before the model ever saw it.
+The real data give an odds ratio of `r round(or_real, 2)` for
+assignment to home health, adjusted for ejection fraction (95%
+Wald confidence interval `r sprintf('%.2f', or_real_ci[1])` to
+`r sprintf('%.2f', or_real_ci[2])`). The naively synthesized data give
+`r round(or_naive, 2)`, nearer 1. Shuffling `arm` broke whatever
+association it had with the outcome before the model ever saw
+it.
 `synthpop`'s sequential synthesis exists precisely to keep this
 from happening. Its `compare()` function overlays the two models'
 coefficients and confidence intervals. A utility failure like
@@ -975,14 +1009,15 @@ hand.
 ```{r}
 #| label: deident-synth-utility-guard
 #| include: false
-# The sentences 'consistent with the protective effect' (odds ratio
-# below 1) and 'Shuffling arm destroyed its association with the
-# outcome' (no detectable association, and nearer 1 than the real
-# ratio) depend on this; stop the render if they change.
+# The sentences 'nearer 1' and 'Shuffling arm broke whatever
+# association it had' (no detectable association after the
+# shuffle, and nearer 1 than the real ratio) depend on this; stop
+# the render if they change. The prose makes no claim about the
+# real ratio's direction, so none is asserted.
 guard_p_naive <- coef(summary(fit_naive))["armHome health", 4]
-stopifnot(or_real < 1,
-          guard_p_naive > 0.05,
-          abs(log(or_naive)) < abs(log(or_real)))
+stopifnot(guard_p_naive > 0.05,
+          abs(log(or_naive)) < abs(log(or_real)),
+          or_real_ci[1] < or_real, or_real < or_real_ci[2])
 ```
 
 **Disclosure risk** asks the opposite question: whether a record
@@ -1031,19 +1066,23 @@ k-anonymity (@sec-deident-risk) and the utility and risk checks
 above are properties of a particular released *dataset*. Run them
 again on a different release and the numbers change.
 **Differential privacy** [@dwork2006calibrating] is instead a
-property of the *mechanism* that produced a result. It is a
-mathematically provable bound on how much that result could
-possibly have changed had any one record been added, removed, or
-altered. A mechanism satisfying that bound guarantees it for
-every record, in every dataset it might ever be run on, before
-anyone runs it. Neither k-anonymity nor a synthetic-data utility
+property of the *mechanism* that produced a result. It bounds
+how much the probability of any particular output can change
+when one record is added or removed: no output becomes more than
+$e^{\epsilon}$ times more or less likely, where $\epsilon$ is the
+privacy budget described below. The bound is on probabilities,
+not on accuracy; a noisy result can still differ a great deal
+between two runs. A mechanism satisfying that bound guarantees
+it for every record, in every dataset it might ever be run on,
+before anyone runs it. Neither k-anonymity nor a synthetic-data utility
 check can offer that kind of guarantee. They show that a given
 release held up, without bounding what a different release might
 do.
 
 The bound is usually met by adding carefully calibrated random
 noise to a statistic. The noise is tuned so that one record's
-presence or absence barely moves the noisy answer. This book
+presence or absence barely changes the distribution of the noisy
+answer. This book
 treats the idea conceptually only. Three problems each have their
 own technical literature, well past an introductory look. They
 are calibrating that noise correctly, choosing the privacy budget
@@ -1072,7 +1111,7 @@ actually need.
 
 ### Exercises
 
-5. Recompute the odds ratio for home-health visits after
+5. Recompute the odds ratio for assignment to home health after
    shuffling only `ef_pct` and leaving `arm` as it was in
    `trial`. Compare it with `or_real` and `or_naive` above, and
    explain why shuffling `arm` was the step that mattered.
@@ -1093,7 +1132,7 @@ Shuffling only `ef_pct` leaves the odds ratio close to
 `r round(or_real, 2)`. The reason is that `arm`, the column the
 research question is actually about, kept its real association
 with `event_30d`. The earlier naive synthesis shuffled `arm` as
-well, and that is what erased the finding. A covariate's own
+well, and that is what erased the association. A covariate's own
 distribution can be resampled far more freely than the treatment
 assignment a trial exists to evaluate.
 
@@ -1175,7 +1214,7 @@ sharing @sec-why argues for.
 | Random subject ID | `sprintf("S%04d", sample(n()))` with no recorded seed; crosswalk stored apart | A derived re-identification code |
 | Keyed hash (Expert Determination) | `digest::digest(paste0(salt, mrn), "sha256", serialize = FALSE)` | Losing linkage across extracts |
 | Per-patient date shift (Expert Determination) | `date + shift`, one `shift` per patient | Losing intervals |
-| Assert no dates remain | `!any(vapply(d, inherits, logical(1), "Date"))` | A date surviving Safe Harbor |
+| Assert no dates remain | `!has_dates(d)`: no `Date` or `POSIXt` column, and no text column holding date-like strings | A date surviving Safe Harbor |
 | Measure residual risk | `min(count(d, age, sex, zip3)$n)` | Unique records in a 'clean' release |
 
 : De-identification in practice at a glance.
@@ -1189,7 +1228,7 @@ sharing @sec-why argues for.
 - [@sweeney2002kanonymity], the paper that defines k-anonymity.
 - [@templ2015sdcmicro], the `sdcMicro` package, for k-anonymity
   and statistical disclosure control in R.
-- [@desai2016fivesafes], the paper that names and defines the Five
+- [@desai2016fivesafes], a widely cited statement of the Five
   Safes framework used by trusted research environments.
 - [@nowok2016synthpop], the `synthpop` package, for generating and
   evaluating synthetic microdata in R.
@@ -1198,14 +1237,13 @@ sharing @sec-why argues for.
 
 1. Pooling hides the exact age only if nothing else in the row
    restates it. A birth year beside a discharge year gives the age
-   by subtraction, so Safe Harbor removes 'any date element,
-   including the year' that would reveal an age over 89, and the
+   by subtraction, so Safe Harbor removes 'all elements of dates
+   (including year) indicative of such age', an age over 89, and the
    release sets the birth year to `NA` for those patients and
    asserts that it did.
-2. Every combination of age, sex, and ZIP prefix that appears is
-   shared by at least one record, which is to say that at least
-   one patient is alone in a cell and distinguishable from
-   everyone else in the release. $k$ is a minimum, not an
+2. 1-anonymous means the smallest cell holds one record: at
+   least one patient is alone on age, sex, and ZIP prefix, and so
+   distinguishable from everyone else in the release. $k$ is a minimum, not an
    average; the patient who is alone is identifiable whatever
    the other cells hold.
 3. One study-wide offset preserves the differences between

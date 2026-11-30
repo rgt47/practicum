@@ -851,7 +851,27 @@ unlabeled images to assistive technology. Keyboard-only navigation
 by heading is unreliable even in a well-structured PDF, unless it
 was exported with tagging enabled. LaTeX-based PDF (the engine
 `quarto render --to pdf` uses by default) does not do that without
-extra configuration. Word sits between the two. `fig-alt` text and
+extra configuration. Recent Quarto releases supply that
+configuration as one option (Quarto 1.11.9, documentation read in
+November 2026):
+
+```yaml
+format:
+  pdf:
+    documentclass: article
+    pdf-standard: ua-2
+```
+
+`pdf-standard: ua-2` asks LaTeX for a tagged PDF/UA-2 file
+(PDF/Universal Accessibility, the accessibility standard). The `documentclass` line matters. Quarto's
+default document classes (KOMA-Script) do not yet support LaTeX's
+tagging, so with them the PDF declares the standard and can even
+pass validation while its headings are tagged as plain
+paragraphs, and a screen reader cannot navigate by them. The
+validator is veraPDF, which Quarto runs after rendering once it is
+installed (`quarto install verapdf`; it needs Java). Check
+Quarto's PDF documentation for the current state before relying
+on it. Word sits between HTML and PDF. `fig-alt` text and
 table captions both carry into the `.docx`'s accessibility
 metadata. A sighted reader with low vision also benefits from
 Word's own zoom and high-contrast modes. However, heading
@@ -885,13 +905,13 @@ source is more reliably accessible without further work.
 
 ### Exercises
 
-10. Render a short document with one `##` and one `####` heading
-    (no `###` between them) to HTML, then inspect the heading
-    outline (in a browser, the accessibility or document-outline
-    panel; from the shell, `pandoc -t native report.qmd | grep
-    Header`). What does the skipped level look like from each
-    view, and why is the second check necessary even though the
-    page looks fine?
+6. Render a short document with one `##` and one `####` heading
+   (no `###` between them) to HTML, then inspect the heading
+   outline (in a browser, the accessibility or document-outline
+   panel; from the shell, `pandoc -t native report.qmd | grep
+   Header`). What does the skipped level look like from each
+   view, and why is the second check necessary even though the
+   page looks fine?
 
 ::: {.callout-note collapse='true' title='Solution'}
 Visually, a `####` heading typically renders smaller than the `##`
@@ -983,7 +1003,7 @@ correct wherever the figure lands.
 
 ### Exercises
 
-6. In a Quarto PDF with three tables, make every table appear
+7. In a Quarto PDF with three tables, make every table appear
    exactly where it is declared.
 
 ::: {.callout-note collapse='true' title='Solution'}
@@ -1227,7 +1247,7 @@ warning and an output with no `?@`.
 
 ### Exercises
 
-7. A render log ends with these lines. Which chunk failed, what is
+8. A render log ends with these lines. Which chunk failed, what is
    the likely cause, and where do you look first?
 
 ```
@@ -1263,19 +1283,21 @@ target, check that the reading chunk ran.
 
 ## Cumulative practice
 
-8. *Cumulative (uses @sec-joins).* Rebuild the worked example's
+9. *Cumulative (uses @sec-joins).* Rebuild the worked example's
    `trial` table with `dplyr::left_join()`, declaring the
    relationship and refusing unmatched keys, and assert that it has
    one row per randomized patient. Explain why the report's first
    number depends on this join being right.
-9. *On your own work (no key).* Replace every typed number in a
-   draft of yours with inline code. Render it, render it again
-   against deliberately different data, and confirm that every
-   number changed.
+10. *On your own work (no key).* Replace every typed number in a
+    draft of yours with inline code. Render it, render it again
+    against deliberately different data, and confirm that every
+    number changed.
 
-::: {.callout-note collapse='true' title='Solution to exercise 8'}
+::: {.callout-note collapse='true' title='Solution'}
+**Exercise 9.**
+
 ```{r}
-#| label: soln-11-6
+#| label: soln-11-9
 #| message: false
 library(dplyr)
 
@@ -1349,8 +1371,11 @@ unmatched behavior makes either failure stop the build.
    when any part of it changes. This avoids re-running expensive
    code on every render and makes CI deployments fast. It does not
    apply to a single-file render, which always executes, and the
-   default is `freeze: false`. Commit `_freeze/` to Git so
-   collaborators benefit from it.
+   default is `freeze: false`. Committing `_freeze/` to Git lets
+   collaborators and continuous integration reuse the results, at
+   the cost of merge conflicts and of serving stale results after
+   a data change; render the affected document after any data
+   update.
 4. LaTeX treats figures and tables as floats and rearranges them
    by default to avoid bad page breaks. `fig-pos: 'H'` (requires
    the `float` package) and `tbl-pos: 'H'` in Quarto YAML tell

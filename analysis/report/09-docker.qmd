@@ -1,15 +1,17 @@
 # Docker for Reproducibility {#sec-docker}
 
-Two analysts ran the same bootstrap script, from the same commit
-and with the same seed, and reported different confidence
-intervals for the same trial. Neither had made an error. One
-machine ran R 3.5 and the other R 3.6. R 3.6.0 changed the
+Suppose two analysts run the same bootstrap script, from the same
+commit and with the same seed, and report different confidence
+intervals for the same trial. Neither has made an error. One
+machine runs R 3.5 and the other R 3.6. R 3.6.0 changed the
 algorithm `sample()` uses to draw integers, so the same seed
-produced different resamples. The difference sat in the second
-decimal place. It was small enough to pass for rounding and large
-enough to change a table a reviewer had already seen. `renv` could
-not have caught it, because no package changed. What changed was
-the R build beneath the packages. A [**container**](F-glossary.qmd#gloss-container) fixes R, the system
+produces different resamples. The difference sits in the second
+decimal place. It is small enough to pass for rounding and large
+enough to change a table a reviewer has already seen. A `renv`
+lockfile would have recorded the difference, because it notes the
+R version, but `renv` could not have removed it, because no
+package changed. What changed was the R build beneath the
+packages. A [**container**](F-glossary.qmd#gloss-container) fixes R, the system
 libraries, and the operating system along with the packages. The
 same code then gives the same number on every machine that runs
 the image.
@@ -156,7 +158,7 @@ layer.
 #| label: docker-same-code-guard
 #| include: false
 # The sentences 'The lower bound moves', 'Both intervals include
-# zero', and the opening's 'The difference sat in the second decimal
+# zero', and the opening's 'The difference sits in the second decimal
 # place' depend on this; stop the render if they change.
 guard_shift <- abs(intervals[1, ] - intervals[2, ])
 stopifnot(sprintf('%.2f', intervals[1, 1]) !=
@@ -187,12 +189,22 @@ chapter assumes his argument.
 
 : Docker's vocabulary. {#tbl-docker-terms}
 
-On an Apple Silicon Mac, add `--platform linux/amd64` to every
-`docker pull`, `docker run`, and `docker build`. Many R images
-and binary package repositories target x86_64 only. An image
-built for arm64 will not run on a typical Linux server (see
-@tbl-docker-failures). Every command in this chapter carries the
-flag, which costs nothing on an Intel machine.
+On an Apple Silicon Mac, Docker builds and runs arm64 images by
+default. `rocker/r-ver` publishes arm64 images (4.4.0 and 4.6.1
+both do, checked in November 2026), so local work on it needs
+nothing extra. Two cases need `--platform linux/amd64`. The first
+is an image that must run on a typical x86_64 Linux server or
+cluster, where an arm64 image fails (see @tbl-docker-failures).
+The second is a base image published only for amd64, as
+`rocker/verse` 4.6 was in November 2026. The flag costs nothing on
+an Intel machine. On Apple Silicon it runs the image under
+emulation, which makes every build and run, and above all the
+package compilation in the restore step, noticeably slower. The
+commands in this chapter carry the flag because the image they
+build is meant for a server and for readers on both kinds of
+machine; drop it for an image that will only ever run on your
+own Mac, and build for both with `docker buildx`
+(@sec-docker-failures) when the image is shared.
 
 The everyday commands (display-only):
 
@@ -435,6 +447,7 @@ secrets/
 renv/library/
 renv/staging/
 renv/local/
+renv/cellar/
 _freeze/
 ```
 
@@ -854,12 +867,15 @@ Recall that `apt-get install` or a base image's own history can
 change what `FROM rocker/r-ver:4.4.0` resolves to over time
 (@sec-docker-rocker). A Nix build, by contrast, specifies every
 dependency, down to the compiler toolchain, as an explicit input.
-It stores each built package in a content-addressed store keyed
-by the hash of its own inputs. Two builds from the same Nix
-expression on two machines produce bit-identical results. In
-principle this needs no container at all, because the isolation
-Nix relies on is the content-addressed store rather than a
-container runtime.
+It stores each built package under a path derived from a hash of
+every declared input; the Nix manual calls such store objects
+*input-addressed*. Two machines building the same Nix expression
+therefore use exactly the same inputs. Most packages then build
+to identical bytes, though not all: a build that embeds a
+timestamp, for example, differs from run to run, and the NixOS
+reproducible-builds project tracks such cases. In principle this
+needs no container at all, because the isolation Nix relies on is
+its store and its build sandbox rather than a container runtime.
 
 The R package [**rix**](https://cran.r-project.org/package=rix)
 [@rodrigues2024rix] is maintained by Bruno Rodrigues. In November
@@ -900,11 +916,17 @@ without recommending either one on its own.
 
 On the plus side, weighed against `renv` plus Docker, Nix offers a
 stronger reproducibility guarantee in principle. The whole
-dependency closure, not just the OS and R packages, is pinned and
-content-addressed. Nix also has no dependency on a container
-daemon. That matters on systems where Docker itself is
+dependency closure, not just the OS and R packages, is pinned by
+the hashes of its inputs. Nix also has no dependency on a
+container daemon. That matters on systems where Docker itself is
 unavailable or unwanted. The clusters of @sec-cloud-hpc are
-exactly such a system, though they typically lack Nix as well. On
+exactly such a system, though they typically lack Nix as well.
+They do not need it to run this chapter's image: Apptainer, the
+container runtime clusters usually provide, runs a Docker image
+unchanged (`apptainer pull analysis.sif
+docker://ghcr.io/<user>/<image>:<tag>`, then `apptainer exec`), as
+@sec-cloud-hpc shows. Build the image for the cluster's
+architecture, usually amd64. On
 the minus side, the learning curve is steep. The Nix expression
 language, the distinction between channels and flakes, and the
 unfamiliar error messages when a build fails are a larger
@@ -929,8 +951,8 @@ replacing this project's Dockerfile with a `default.nix` generated
 by `rix`. What would the team gain, and what would it need to learn
 that it does not already know from this chapter?
 
-**Answer.** It would gain a stronger, content-addressed pin on every
-dependency, including the compiler toolchain. It would also gain
+**Answer.** It would gain a stronger pin, by the hash of its
+inputs, on every dependency, including the compiler toolchain. It would also gain
 the ability to reproduce the environment without a container
 runtime at all. It would need to learn the Nix expression language
 well enough to debug a failed build. The diagnostic habits of
@@ -990,6 +1012,7 @@ Nix's own error messages and build logs.
 | Share | `docker push ghcr.io/<user>/<image>:<tag>` | Collaborators rebuilding by hand |
 | Archive | `docker save`, compressed with `gzip` | A registry or base tag that changes |
 | Restore an archive | `docker load -i image.tar.gz` | Unverified archives |
+| Run on a cluster | `apptainer pull analysis.sif docker://ghcr.io/<user>/<image>:<tag>` (@sec-cloud-hpc) | A cluster that does not allow Docker |
 
 : Docker at a glance. {#tbl-docker-cheat-sheet}
 

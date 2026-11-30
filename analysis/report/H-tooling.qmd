@@ -317,19 +317,23 @@ generated function, extended to a step that runs many times.
 Some projects will want the dataset-solver-scorer structure built
 for them rather than written by hand as above. For those, `vitals`
 [@couch2026vitals] expresses the same harness as a `Task`. The
-code is display-only and current as of October 2026; check the
-package's own vignette for the exact interface before relying on
-it.
+code is display-only, because it calls a model. Its interface was
+checked against `vitals` 0.4.1 and `ellmer` 0.5.2 on 2026-11-29:
+the dataset needs columns named `input` and `target`, the model
+is fixed by the chat object passed to `generate()`, and
+`detect_exact()` scores an exact label match.
 
 ```r
 library(vitals)
 
+val_set_v <- dplyr::rename(val_set, input = med_text,
+                           target = label)
 freq_task <- Task$new(
-  dataset = val_set,                  # columns: input, target
-  solver  = generate(),               # calls the model under test
-  scorer  = model_graded_qa()         # or an exact-match scorer
+  dataset = val_set_v,
+  solver  = generate(ellmer::chat_anthropic(model = model_id)),
+  scorer  = detect_exact()
 )
-freq_task$eval(model = "claude-opus-5-5", epochs = 1)
+freq_task$eval(epochs = 1)
 ```
 
 `vitals` writes its evaluation log in the same format Inspect uses.

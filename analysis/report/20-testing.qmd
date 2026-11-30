@@ -533,8 +533,21 @@ below is display-only.
 `pointblank`'s central object is a validation *agent*. You attach a
 table, add one validation step per rule, and `interrogate()` the
 whole set in one call. The result is a report of which rows passed
-each rule and which did not. On HF-HOME's randomization table, we
-check two rules. The first is that `arm` holds only the two
+each rule and which did not. The section uses three HF-HOME tables,
+read once (display-only, like the rest of the section):
+
+```r
+hf_dir <- file.path("..", "data", "raw_data", "hfhome")
+read_hf <- function(file) {
+  read.csv(file.path(hf_dir, file),
+           colClasses = c(patient_id = "character"))
+}
+hf_rand     <- read_hf("randomization.csv")
+hf_visits   <- read_hf("visits.csv")
+hf_outcomes <- read_hf("outcomes.csv")
+```
+
+On HF-HOME's randomization table, we check two rules. The first is that `arm` holds only the two
 protocol values. The second is that `patient_id` is unique within
 the table:
 
@@ -588,9 +601,14 @@ ones', not only 'did it pass'.
 ### Severity, not just pass or fail
 
 A validation step can be more than a binary gate. `action_levels()`
-sets thresholds. For example, it can warn at any failure but stop
-the pipeline only once failures exceed a fraction of the rows. This
-matches the way a real data-cleaning pipeline works. It tolerates a
+sets thresholds: for example, a warning state at any failure and a
+stop state once failures exceed a fraction of the rows. In an
+agent, as here, these thresholds set each step's state in the
+report; they do not stop the script. Applied to a table directly,
+without an agent, the same thresholds do raise a warning or an
+error. To stop a script that uses an agent, test the result, as
+the `stopifnot(all_passed(...))` pattern below does. Graded
+thresholds match the way a real data-cleaning pipeline works. It tolerates a
 handful of exceptions, which it routes to manual review, while
 still refusing to proceed on wholesale corruption:
 
@@ -659,15 +677,17 @@ which some readers find more directly portable from existing
 ```r
 library(validate)
 
-rules <- validator(
+rand_rules <- validator(
   arm %in% c("Usual care", "Home health"),
-  visit_day >= 0,
   is_unique(patient_id)
 )
-out <- confront(hf_rand, rules)
-summary(out)
+visit_rules <- validator(visit_day >= 0)
+
+summary(confront(hf_rand, rand_rules))
+summary(confront(hf_visits, visit_rules))
 ```
 
+Each rule set is confronted with the table whose columns it names.
 `confront()` returns one logical result per rule per row.
 `summary()` collapses that into the pass and fail counts that
 `pointblank`'s report gives directly. Choose one package for a
@@ -696,7 +716,7 @@ hand-written assertions.
 
 ### Exercises
 
-1. Write the `pointblank` agent (or the `validate` rule set) that
+3. Write the `pointblank` agent (or the `validate` rule set) that
    asserts, on HF-HOME's `outcomes.csv`: `event_30d` is `0`, `1`, or
    missing; `ascertained` is logical with no missing values; and
    `patient_id` is unique. Say which of the three rules a
@@ -711,6 +731,7 @@ outcomes_agent <- create_agent(tbl = hf_outcomes,
                                label = "outcomes.csv") |>
   col_vals_in_set(columns = event_30d, set = c(0, 1),
                   na_pass = TRUE) |>
+  col_is_logical(columns = ascertained) |>
   col_vals_not_null(columns = ascertained) |>
   rows_distinct(columns = "patient_id") |>
   interrogate()
@@ -722,14 +743,15 @@ The equivalent with `stopifnot()`:
 ```r
 stopifnot(
   all(hf_outcomes$event_30d %in% c(0, 1, NA)),
+  is.logical(hf_outcomes$ascertained),
   !anyNA(hf_outcomes$ascertained),
   !anyDuplicated(hf_outcomes$patient_id)
 )
 ```
 
 For a fixed, small set of rules run once, the two are about equally
-concise. `stopifnot()` wins slightly on `ascertained`, a single
-`anyNA()` call. The uniqueness rule is where the declarative version
+concise. `stopifnot()` wins slightly on `ascertained`, an
+`is.logical()` and an `anyNA()` call. The uniqueness rule is where the declarative version
 pulls ahead. `rows_distinct()` names the intent directly. Its
 report also lists every duplicated value when the check fails,
 unlike `anyDuplicated()`'s single index. That is what you want on
@@ -795,7 +817,7 @@ ten-row fixture.
 
 ### Exercises
 
-3. Replace the [**tautological test**](F-glossary.qmd#gloss-tautological-test), `expect_equal(foo(1), foo(1))`,
+4. Replace the [**tautological test**](F-glossary.qmd#gloss-tautological-test), `expect_equal(foo(1), foo(1))`,
    with an assertion that fails against `foo <- function(x) 42`
    while passing against a correct implementation that doubles its
    argument.
@@ -938,7 +960,7 @@ against for a model's unverified claim about its own code.
 
 ### Exercises
 
-4. A teammate's project has `styler` and `lintr` configured but no
+5. A teammate's project has `styler` and `lintr` configured but no
    pre-commit hook, and a recurring complaint is that pull requests
    mix substantive changes with reformatting because contributors
    forget to run `styler` before committing. Write the
@@ -958,8 +980,8 @@ repos:
 
 Once active, every commit is formatted before it is recorded. A
 hook that rewrites a file on a failed check (as `style-files` does)
-aborts the commit. It leaves the reformatted file staged for the
-author to commit again. A reformatted-and-changed file can therefore never
+aborts the commit. It leaves the reformatted file modified but
+unstaged; run `git add` on it and commit again. A reformatted-and-changed file can therefore never
 reach the branch in a single, mixed commit. Pull-request diffs then
 show only the lines a contributor meant to change. Every commit
 already in the history was formatted at the moment it was made,
@@ -1191,7 +1213,7 @@ function.
 
 ### Exercises
 
-4. Make a second mutant that parses Site C's dates day first
+6. Make a second mutant that parses Site C's dates day first
    (`"%d/%m/%Y"`). Predict which tests kill it, run the suite, and
    count how many Site C dates the mutant gets silently wrong,
    rather than `NA`.
@@ -1229,7 +1251,7 @@ third count, pass every check except a comparison with something
 independent.
 :::
 
-5. The CRF's `sbp_discharge` column marks a missing value three
+7. The CRF's `sbp_discharge` column marks a missing value three
    ways: an empty field, `NA`, and `-99`. Write `clean_sbp()`,
    which returns numeric systolic blood pressure with every missing
    code as `NA`, and a test that compares it with
@@ -1519,7 +1541,7 @@ numbers so that CI catches the change next time.
 
 ### Exercises
 
-6. A workflow restores `renv.lock`, runs a `tinytest` suite whose
+8. A workflow restores `renv.lock`, runs a `tinytest` suite whose
    only test checks that the analytic dataset has the expected
    columns, and renders the report. For each change below, say
    which step turns the run red, or whether the run stays green.
@@ -1702,7 +1724,7 @@ system library, @sec-ci-reading) and fix that instead.
 
 ### Exercises
 
-7. Add a weekly scheduled run, at 06:00 UTC (Coordinated Universal
+9. Add a weekly scheduled run, at 06:00 UTC (Coordinated Universal
    Time) every Monday, to the workflow above, and explain what a
    scheduled run catches in a project whose packages are pinned.
 
@@ -1891,10 +1913,10 @@ lockfile.
 
 ### Exercises
 
-8. The chunk below runs the render step of a two-chunk document in
-   a fresh process, as CI would. Read the log and identify the
-   cause, why the document renders on its author's machine, and
-   the fix.
+10. The chunk below runs the render step of a two-chunk document in
+    a fresh process, as CI would. Read the log and identify the
+    cause, why the document renders on its author's machine, and
+    the fix.
 
 ```{r}
 #| label: ci-render-log
@@ -1935,10 +1957,10 @@ stopifnot(attr(render_log, "status") == 1,
 ```
 :::
 
-9. A run fails in the `setup-renv` step. Two hundred lines into the
-   log, the first error reads
-   `configure: error: gdal-config not found or not executable.`
-   What failed, and what do you change?
+11. A run fails in the `setup-renv` step. Two hundred lines into the
+    log, the first error reads
+    `configure: error: gdal-config not found or not executable.`
+    What failed, and what do you change?
 
 ::: {.callout-note collapse='true' title='Solution'}
 A package that links to GDAL (the Geospatial Data Abstraction
@@ -2101,7 +2123,7 @@ review.
 
 ### Exercises
 
-10. Audit this book's own workflow,
+12. Audit this book's own workflow,
     `.github/workflows/render-book.yml`, with `audit_workflow()`.
     Then read the file and answer: what triggers it, when does it
     provision R and Python, which step renders the book, and which
@@ -2190,14 +2212,14 @@ equivalent, younger and less widely used.
 
 ## Cumulative practice
 
-11. *Cumulative (uses @sec-git-teams).* Review a colleague's test
+13. *Cumulative (uses @sec-git-teams).* Review a colleague's test
     suite rather than their code. For each test, decide whether it
     checks statistical content or only structure, and find at least
     one test that would pass even if the function under test were
     subtly wrong. Write the mutant that survives, propose the
     value-level assertion that kills it, and deliver the review as a
     pull-request comment.
-12. *Cumulative (uses @sec-renv).* Write the complete workflow for
+14. *Cumulative (uses @sec-renv).* Write the complete workflow for
     the HF-HOME compendium: it runs on pull requests and on pushes
     to `main`, sets `contents: read`, restores `renv.lock`, installs
     Quarto, fails on any failed `tinytest` test, and renders
@@ -2205,7 +2227,7 @@ equivalent, younger and less widely used.
     against @tbl-ci-checklist and @tbl-ci-security.
 
 ::: {.callout-note collapse='true' title='Solution'}
-12. The workflow:
+14. The workflow:
 
 ```yaml
 # .github/workflows/check.yml
@@ -2248,7 +2270,7 @@ can only read, and every action is pinned. The workflow needs no
 secrets at all, which is the best case.
 :::
 
-13. *On your own work (no key).* Add unit tests for two functions
+15. *On your own work (no key).* Add unit tests for two functions
     from an analysis of yours (a typical case, an edge case, and an
     error), an integration test on a synthetic fixture that
     exercises every branch, and a CI workflow that runs them; push

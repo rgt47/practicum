@@ -94,8 +94,9 @@ whether the earlier chapters are in hand. The answers are in
    confirm that it was not?
 2. Name three of the planted pathologies in `crf_export.csv` and
    the chapter that taught you to find each.
-3. A colleague clones your deposit in five years. Which three
-   files must exist for them to rebuild your memo's numbers?
+3. A colleague clones your deposit in five years. Which files
+   must exist for them to rebuild your memo's numbers, and which
+   two of them pin the environment?
 :::
 
 ## The project {#sec-synthesis-project}
@@ -146,9 +147,16 @@ You deliver seven artifacts:
    no raw file, archived with a digital object identifier (DOI).
 
 Work in the Zenodo sandbox (`sandbox.zenodo.org`) rather than the
-production service. The sandbox issues test DOIs, and a
-synthetic classroom dataset does not belong in the permanent
-scholarly record. Everything else is real. The data are
+production service. A synthetic classroom dataset does not belong
+in the permanent scholarly record. The sandbox behaves differently
+from the production service in two ways that matter here. Its
+DOIs carry the test prefix `10.5072`, and the sandbox can be wiped
+at any time (Zenodo's developer documentation, checked November
+2026), so the grader should rebuild from it within the term. A
+test DOI also does not lead to your record: when checked in
+November 2026, `doi.org` sent one to a DataCite page about test
+prefixes. Open the record on `sandbox.zenodo.org` instead.
+Everything else is real. The data are
 synthetic, but `demographics.csv` contains direct identifiers in
 the form real ones take. You handle it as protected health
 information. That is, it never leaves your local compendium,
@@ -239,7 +247,7 @@ met, not when the work feels finished.
 | 7. Analyze | The primary analysis and the pre-specified sensitivity analyses, with figures, computed from the release | @sec-analysis-plan-worked, @sec-missing-trials, @sec-graphics-worked | 5, 7, 12 | Every result is labeled pre-specified or exploratory, and every figure regenerates from the release |
 | 8. Report | A Quarto report of methods and results | @sec-quarto-worked, @sec-communicating-sensitivity | 10 | Changing a value in the release changes the prose; no estimate in the source is typed |
 | 9. Memo | A one-page memo to the PI | @sec-communicating-memo, @sec-communicating-null | 10, 11 | The answer is in the first sentence, the verb matches the design and the interval pattern, and it fits on one page |
-| 10. Deposit | Tagged release of the public repository (code, environment, README, de-identified release; no raw file), sandbox DOI | @sec-git-solo-tags, @sec-federal-repository | 1, 3, 4 | A classmate rebuilds the report from the de-identified release in the DOI's archive, in a fresh container |
+| 10. Deposit | Tagged release of the public repository (code, environment, README, de-identified release; no raw file), sandbox DOI | @sec-git-solo-tags, @sec-federal-repository | 1, 3, 4 | A classmate rebuilds the report from the de-identified release in the sandbox record's archive, in a fresh container |
 | 11. Review | A written review of a classmate's deposit | @sec-communicating-review, @sec-git-teams-review | 9, 11 | Every comment cites a file and line, and each is ranked by whether it could change the conclusion |
 | 12. Respond | A response to the review you received, and a revised release | @sec-communicating-reviewers | 3, 10, 11 | Every comment is numbered, quoted verbatim, and answered with the change made and where, or with the reason no change was made |
 
@@ -352,9 +360,23 @@ knowledge of the result. Cleaning the baseline covariates blind
 to the outcome is how trials work. It often informs the SAP (for
 example, how many patients lack a systolic blood pressure).
 What the tag must predate is the first code that reads
-`outcomes.csv`. A reviewer checks it with
-`git log --follow -- <file>` on the scripts that read the
-outcome, compared with `git show sap-v1.0`.
+`outcomes.csv`. A reviewer checks it with Git's pickaxe search,
+`-S`, which lists the commits that added or removed a string
+(display-only):
+
+```bash
+git log sap-v1.0 -S outcomes.csv --format='%h %ad %s' \
+  -- R analysis/scripts _targets.R
+```
+
+The search covers only the history up to the tag, and only the
+code, because the codebook, the checksum file, and the SAP name
+the file too. List every folder that holds code in your layout,
+tests and report source included, not only the three shown. It must print nothing. The same command with
+`--reverse` and without `sap-v1.0` shows the first commit that
+reads the file, which must come after the tag. The search matches
+the file name as text, so code that assembles the name from
+pieces would escape it; the reviewer still reads the scripts.
 :::
 
 ## A ten-week schedule {#sec-synthesis-schedule}
@@ -371,14 +393,14 @@ suggestion. An instructor with a shorter term can drop milestone
 
 | Week | Read | Capstone work | Due at the end of the week |
 |---|---|---|---|
-| 1 | @sec-quarto | Read the codebook; intake conversation; create the repository | Milestone 1 |
+| 1 | @sec-quarto; this chapter's project and milestones sections | Read the codebook; intake conversation; create the repository | Milestone 1 |
 | 2 | @sec-targets | Pin the environment; ignore the raw files in Git and commit their checksums | Milestone 2 |
 | 3 | @sec-cloud, @sec-testing | Read and recode the export as a pipeline, outcome sealed | Milestone 3 |
 | 4 | @sec-analysis-plan | Write and tag the SAP and DMSP; tests on the cleaner; CI | Milestones 4 and 5a |
-| 5 | @sec-cdisc, @sec-sas | Join the seven tables; de-identify; optionally derive an ADSL | Milestone 6 |
+| 5 | @sec-cdisc, @sec-sas (optional, for the pharmaceutical track; otherwise a catch-up week) | Join the seven tables; de-identify; optionally derive an ADSL | Milestone 6 |
 | 6 | @sec-penguins, @sec-adni | Primary and sensitivity analyses; figures; tests on the joins and the estimate | Milestones 5b and 7 |
 | 7 | @sec-ethics, @sec-communicating | Report with computed numbers; draft the memo | Milestones 8 and 9 |
-| 8 | @sec-federal, this chapter | Clean-room check; tag `v1.0`; sandbox deposit | Milestone 10 |
+| 8 | @sec-federal; this chapter's assessment section | Clean-room check; tag `v1.0`; sandbox deposit | Milestone 10 |
 | 9 | (none) | Review a classmate's deposit | Milestone 11 |
 | 10 | (none) | Respond, revise, tag `v1.1`; a five-minute talk (@sec-communicating-talk) | Milestone 12 |
 
@@ -409,7 +431,7 @@ inspects and three levels.
 
 | Habit | What the grader inspects | Not yet | Meets | Exemplary |
 |---|---|---|---|---|
-| 1. Compendium is the unit | Repository layout and deposit | Code, data, or environment missing from the deposit | Five pillars present; the report rebuilds from the release | A stranger rebuilds it from the DOI alone, following only the README |
+| 1. Compendium is the unit | Repository layout and deposit | Code, data, or environment missing from the deposit | Five pillars present; the report rebuilds from the release | A stranger rebuilds it from the sandbox record alone, following only the README |
 | 2. Raw data are evidence | `raw_data/`, checksums, build scripts | A raw file edited, overwritten, or committed to the repository | Raw files unchanged, kept out of Git, and checksummed; derived data regenerated | No derived data are committed except the release; one command makes everything, and the regenerated release matches the committed one |
 | 3. Version control from day one | Commit history and tags | A few large commits near the deadline | Regular commits with informative messages; `sap-v1.0` and `v1.0` tags | History reads as the project's audit trail; the response cites commits |
 | 4. Pin the environment | `renv.lock`, Dockerfile | Unpinned packages or base image | Lockfile restores; image pinned by version | Clean-room check documented, and the public rebuild passing in CI |
@@ -462,8 +484,8 @@ That is, every analysis lives in a compendium. Most of the
 others build on it. However, a compendium alone prevents none of
 the failures of inference in @sec-ethics. The compendium need
 not be built by any particular tool. @sec-zzcollab assembles it
-by hand and treats `zzcollab` as one optional way to automate
-the assembly.
+by hand and treats `zzcollab`, written by this book's authors, as
+one optional way to automate the assembly.
 
 ## Why reproducible research, answered {#sec-synthesis-why}
 
@@ -482,11 +504,17 @@ de-identified release in front of them, and the script that made
 the release from the raw export is there to read. If an
 identifier was misread at Site E, a test in the recorded CI run
 says so by name. If the plan changed after
-the outcome was seen, `git log` says so by date. The Duke errors
-were of exactly these kinds. In a compendium like yours they are
-found in an afternoon, often by the analyst, before any patient
-is affected. Reproducibility cannot guarantee correctness, as
-@sec-why-correctness and @sec-ethics show. What it provides is
+the outcome was seen, `git log` says so by commit. The Duke errors
+were of the kinds a compendium makes visible: rows out of
+alignment and labels swapped, in a pipeline no outsider could
+rerun. With the code, the data, and the environment deposited,
+the two statisticians' months of reconstruction become a rerun
+and a comparison. Not everything in the Duke case was an error of
+that kind: the Office of Research Integrity later found research
+misconduct [@ori2015potti], and a compendium cannot show that the
+data it holds were altered on purpose. Reproducibility cannot
+guarantee correctness, as @sec-why-correctness and @sec-ethics
+show. What it provides is
 the ability of anyone, including you in five years, to find out
 quickly whether the analysis is correct.
 
@@ -504,14 +532,14 @@ quickly whether the analysis is correct.
 
 | Milestone | Command or file | Check |
 |---|---|---|
-| Scaffold | Layout of @sec-zzcollab-assemble, or `zzc tidyverse` | Pillar audit passes |
+| Scaffold | Layout of @sec-zzcollab-assemble, or `zzc tidyverse` (the authors' `zzcollab`, optional) | Pillar audit passes |
 | Checksums | `shasum -a 256 analysis/data/raw_data/hfhome/*.csv > analysis/data/raw-checksums.sha256` | `shasum -a 256 -c` passes; no raw file in `git log --all` |
 | Clean | `targets::tar_make()` | `targets::tar_outdated()` is empty |
 | Tag the plan | `git tag -a sap-v1.0 -m 'SAP v1.0'` | Tag predates outcome code |
 | Join | `left_join(..., relationship = 'one-to-one', unmatched = 'error')` | Row counts logged |
 | Test | `tinytest::run_test_dir('inst/tinytest')` | A planted bug fails |
 | Render | `docker build`, then `docker run` (@sec-zzcollab); with `zzcollab`, `make docker-render-qmd FILE=...` | Numbers change when the release changes |
-| Release | `git tag -a v1.0 -m 'Deposit'`; GitHub release of the public repository, archived by the Zenodo sandbox | Test DOI resolves; the archive holds no raw file |
+| Release | `git tag -a v1.0 -m 'Deposit'`; GitHub release of the public repository, archived by the Zenodo sandbox | The sandbox record shows the files and a `10.5072` test DOI; the archive holds no raw file |
 
 : The capstone at a glance. {#tbl-synthesis-cheat-sheet}
 
@@ -533,22 +561,25 @@ computation, machine learning, and causal inference, is listed in
 
 ## Prerequisites answers {#sec-quiz-answers-25}
 
-1. `outcomes.csv`. A reviewer runs `git log` on every script that
-   reads it and compares the earliest such commit with the date of
-   the `sap-v1.0` tag (`git show sap-v1.0`); the tag must come
-   first. The codebook's Design section, which reports the
-   observed rates, is under the same seal by agreement.
+1. `outcomes.csv`. A reviewer searches the code's history up to
+   the tag for the file name,
+   `git log sap-v1.0 -S outcomes.csv -- R analysis/scripts`, and
+   expects no commit; the first commit that reads it must come
+   after the tag (the Check in @sec-synthesis-milestones). The
+   codebook's Design section, which reports the observed rates,
+   is under the same seal by agreement.
 2. Any three of: a byte-order mark and CRLF line endings
    (@sec-acquisition-files); leading zeros lost from Site E's
    identifiers (@sec-acquisition-files, @sec-joins-keys); four
    date formats by site (@sec-types-dates); four sex codings
    (@sec-wrangling-recode); and three codes for a missing number,
    including `-99` (@sec-missing-diagnosis).
-3. The lockfile (`renv.lock`) and the Dockerfile, which pin the
-   environment, and the source of the report or memo, which
-   computes every number from the de-identified release; the
-   release and the scripts between it and the report must be in
-   the deposit too. The raw data are not deposited. The README
+3. Five kinds of file: the lockfile (`renv.lock`), the
+   Dockerfile, the source of the report or memo, the scripts
+   between the release and the report, and the de-identified
+   release itself. The lockfile and the Dockerfile are the two
+   that pin the environment; the report source computes every
+   number from the release. The raw data are not deposited. The README
    says where they are held and how an approved user obtains
    them, and the committed checksums let that user confirm they
    have the same files.

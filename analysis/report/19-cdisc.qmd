@@ -1,8 +1,8 @@
 # Clinical Data Standards: CDISC, SDTM, and ADaM {#sec-cdisc}
 
-Alumni of this program who now work for pharmaceutical sponsors
-and contract research organizations (CROs) report the same first
-week: data structures, variable names, and regulatory conventions
+Biostatistics graduates who go to work for pharmaceutical sponsors
+and contract research organizations (CROs) commonly describe the
+same first week: data structures, variable names, and regulatory conventions
 that their statistics courses never mentioned. One of those
 conventions produces a wrong answer without an error. The
 time-to-event datasets they are handed code an event as `CNSR = 0`
@@ -107,10 +107,14 @@ answers are in @sec-quiz-answers-19.
 
 The Clinical Data Interchange Standards Consortium (CDISC) is a
 non-profit that publishes data standards for clinical research.
-Since December 2016, the United States Food and Drug
-Administration ([**FDA**](F-glossary.qmd#gloss-fda)) has required study data in CDISC formats for
-new drug applications (NDAs) and biologics license applications
-(BLAs) [@fda2024conformance]. Two of the CDISC standards are the
+For studies that began on or after 18 December 2016 (18 December
+2017 for certain investigational new drug applications, INDs), the
+United States Food and Drug Administration ([**FDA**](F-glossary.qmd#gloss-fda)) requires
+study data in new drug applications (NDAs), abbreviated NDAs, and
+certain biologics license applications (BLAs) to use the standards
+and versions listed in its Data Standards Catalog
+[@fda2021estudy]. For clinical data those are the CDISC standards
+[@fda2024conformance]. Two of the CDISC standards are the
 statistician's daily material. The Study Data Tabulation Model
 (SDTM) is the submitted record of what was collected. The
 Analysis Data Model (ADaM) holds the datasets the analyses run
@@ -716,9 +720,9 @@ adtte_dth <- adsl |>
     PARAM    = 'Time to death within 30 days (days)',
     STARTDT  = RANDDT,
     CNSR     = case_when(
-      !is.na(DTHDT)                  ~ 0L,
-      DSDECOD == 'LOST TO FOLLOW-UP' ~ 2L,
-      .default                       = 1L),
+      !is.na(DTHDT) & DTHDT <= STARTDT + 30 ~ 0L,
+      DSDECOD == 'LOST TO FOLLOW-UP'        ~ 2L,
+      .default                              = 1L),
     ADT      = case_when(
       CNSR == 0L ~ DTHDT,
       CNSR == 2L ~ pmin(DISPDT, STARTDT + 30),
@@ -746,18 +750,24 @@ different `PARAMCD`, never a second `AVAL` column.
 `select(all_of(names(adtte)))` keeps the two blocks stackable.
 `bind_rows()` of frames with different columns succeeds and fills
 the gaps with `NA`. That is how a BDS dataset quietly acquires
-columns that apply to one parameter only. Deaths are a subset of
-the composite events, so the `DTH30` event count must be smaller
-than the `RDTH30` count. Deaths after a readmission are events
-here and not there.
+columns that apply to one parameter only. Every `DTH30` event is
+also an `RDTH30` event, so the `DTH30` count is at most the
+`RDTH30` count; here it is smaller, because some composite events
+are readmissions with no death by day 30. For a subject readmitted
+and then dead, the `RDTH30` event is the readmission and the
+`DTH30` event is the death, on a later date.
 
 ```{r}
 #| label: soln-19-2-guard
 #| include: false
-# The sentence 'the DTH30 event count must be smaller than the RDTH30
-# count' depends on this.
-stopifnot(sum(adtte2$PARAMCD == 'DTH30' & adtte2$CNSR == 0) <
-            sum(adtte2$PARAMCD == 'RDTH30' & adtte2$CNSR == 0))
+# The sentences 'Every DTH30 event is also an RDTH30 event' and
+# 'here it is smaller' depend on this.
+dth_ids  <- adtte2$USUBJID[adtte2$PARAMCD == 'DTH30' &
+                             adtte2$CNSR == 0]
+rdth_ids <- adtte2$USUBJID[adtte2$PARAMCD == 'RDTH30' &
+                             adtte2$CNSR == 0]
+stopifnot(all(dth_ids %in% rdth_ids),
+          length(dth_ids) < length(rdth_ids))
 ```
 :::
 
@@ -965,7 +975,9 @@ ratio of 0.6 print into the same cell, because the cell was fixed before
 either number existed. Below is HF-HOME's table in `tern`. It is
 display-only for the same reason as above. Run on 2026-11-29 with
 `tern` 0.9.13, it printed a hazard ratio of 0.85 (95% CI 0.72 to
-1.01), the same as `coxph()` on the same rows:
+1.01), the same as `coxph()` on the same rows. The `.stats`
+argument puts the Cox rows in the shell's order, and `.formats`
+prints every percentage with one decimal, as the mock does:
 
 ```r
 library(rtables)
@@ -985,16 +997,26 @@ lyt <- basic_table(
   add_colcounts() |>
   analyze_vars('is_event', .stats = 'count_fraction',
                .labels = c(count_fraction = 'n (%)'),
+               .formats = c(
+                 count_fraction = format_count_fraction_fixed_dp),
                var_labels = 'Subjects with event') |>
   coxph_pairwise(vars = 'AVAL', is_event = 'is_event',
                  var_labels = 'Time to event',
+                 .stats = c('hr', 'hr_ci', 'pvalue'),
                  control = control_coxph(pval_method = 'log-rank'))
 
 build_table(lyt, adtte_itt)
 ```
 
-The shell this code implements is identical, row for row, to the mock
-above. Between a dry run on placeholder data and the locked-data run,
+The output carries the mock's content in the mock's order, but it
+is not identical to the mock. `tern` nests each statistic under
+its variable label, so 'Subjects with event, n (%)' becomes a label
+row and an `n (%)` row; the hazard ratio and its interval print on
+two rows rather than one; and the last row reads
+`p-value (log-rank)`. These are the differences the line-by-line
+check below exists to catch. Each is resolved before the data are
+locked, either by changing the layout or by amending the shell and
+signing it off again. Between a dry run on placeholder data and the locked-data run,
 only the numbers the layout computes change. The rows and columns that
 appear do not. This is also why a shell is reviewed so early. Consider
 a row the SAP's analysis does not support, or a row the shell omits
@@ -1034,16 +1056,16 @@ TLFs are QC'd the same way ADaM datasets are. A second programmer
 independently reproduces the numbers inside the shell, often with a
 different package or a simpler ad hoc script. The programmer then
 compares them to the primary output, cell by cell. This is the same
-discipline as the `diffdf` comparison in @sec-cdisc-industry, applied to
-a table instead of a dataset. A `gtsummary` table built quickly from the
+discipline as the `diffdf` comparison in @sec-cdisc-double, later
+in this section, applied to a table instead of a dataset. A `gtsummary` table built quickly from the
 locked data is a reasonable independent check on a `tern` table's
 numbers. The reason is that the two packages compute the summary
 statistics by different code paths from the same shell's row and column
 definitions. Agreement between them is evidence about the numbers.
 Agreement between two runs of the same `tern` layout is evidence about
 nothing new. The reason is the same one that made a second run of
-identical code add nothing to the ADaM double-programming check earlier
-in this chapter.
+identical code add nothing to the ADaM double-programming check
+later in this section (@sec-cdisc-double).
 
 ::: {.callout-tip title='Verification'}
 Before trusting a built TLF, check it against its own shell line by
@@ -1150,7 +1172,7 @@ adopting either.
     spring 2026. Check the working group's pilot pages for the
     current status before citing a result.
 
-### Double programming
+### Double programming {#sec-cdisc-double}
 
 For the outputs that carry a trial's conclusions, the primary and
 key secondary efficacy datasets and tables, the standard validation
@@ -1368,9 +1390,13 @@ and does ask to see the audit trail behind a reported result. That is,
 it asks who changed a value in the clinical database, when, and under
 whose approval a locked dataset was released for analysis. Consider a
 derivation that exists only as an interactive session typed at a
-console, with no record of who ran it or when. Neither Part 11 nor a
-sponsor's SOPs will accept it as the basis for a submitted result,
-however correct its numbers turn out to be. The record of how a result
+console, with no record of who ran it or when. A sponsor's SOPs
+will not accept it as the basis for a submitted result, however
+correct its numbers turn out to be, and an inspector who asks how
+the number was produced will find no record. Part 11 itself is
+silent on how a result is computed; the requirement comes from the
+sponsor's quality system and from the data-governance expectations
+of ICH E6(R3), the subject of the next section. The record of how a result
 was produced is treated as part of the evidence for it.
 
 ### ICH E6(R3): data governance and computerized systems
@@ -1650,7 +1676,7 @@ derivation for `CNSR`, for instance, reads '0 if the first of
 `DS.DSDECOD = 'LOST TO FOLLOW-UP'`; otherwise 1'. The `setequal()`
 check is a structural check: it confirms that the specification
 and the dataset name the same variables, not that the derivations
-agree. The double-programming comparison in @sec-cdisc-industry is
+agree. The double-programming comparison in @sec-cdisc-double is
 the check on the values.
 :::
 

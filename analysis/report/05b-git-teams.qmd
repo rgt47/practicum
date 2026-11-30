@@ -321,7 +321,9 @@ from time to time. First, repository administrators can bypass a
 rule unless you also choose the option that applies it to them.
 Second, on GitHub's free plan, rules are enforced on public
 repositories but not on private ones, which need a paid or
-organization plan. Third, the newer rulesets page offers the same
+organization plan. Students can obtain GitHub Pro without charge
+through GitHub Education, which enforces rules on private
+repositories (offer checked November 2026). Third, the newer rulesets page offers the same
 protections under different names. On a team of one this is
 unnecessary. On a team of two it is the cheapest insurance
 available. The failure it prevents (a hurried Friday push straight
@@ -331,10 +333,13 @@ the one that actually happens.
 ### Exercises
 
 1. In a repository of your own that GitHub enforces rules on (a
-   public one, or a private one on a paid or organization plan),
-   protect `main`: require a pull request, require a status check,
-   forbid force pushes, and apply the rule to administrators.
-   Then try to push a commit directly to `main`. What happens?
+   private one on GitHub Pro, free through GitHub Education, or
+   on an organization plan), protect `main`: require a pull
+   request, forbid force pushes, and apply the rule to
+   administrators. Then try to push a commit directly to `main`.
+   What happens? The required status check comes later: the
+   check this rule should require is the CI workflow of
+   @sec-ci, so add it to the rule when you reach that chapter.
 
 ::: {.callout-note collapse='true' title='Solution'}
 The push is rejected. Git prints the remote's error, which names
@@ -343,8 +348,8 @@ GitHub is unchanged (`git ls-remote origin main` still prints the
 old hash). If the push succeeds, one of the caveats above applies.
 Either the rule exempts administrators, or the plan does not
 enforce rules on a private repository. Push the commit to a branch
-instead and open a pull request. `gh pr checks` then shows the
-required status check.
+instead and open a pull request. Once the rule also requires the
+check from @sec-ci, `gh pr checks` shows it on the pull request.
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -357,8 +362,8 @@ second reader. Pushing to `main` means
 the analysis of record changed and nobody looked. The pull request
 costs about ninety seconds and buys three things you cannot get
 otherwise. These are a second pair of eyes on a statistical
-change, a CI run against the proposed state rather than the merged
-one, and a durable written record of why the change was made,
+change, a CI run on the result of merging the proposal into
+`main`, before the merge happens, and a durable written record of why the change was made,
 attached to the change itself. The 'we are careful' argument also
 fails for a structural reason. You are guarding against more than
 carelessness, your colleague's or your own. You are guarding
@@ -523,12 +528,10 @@ it again with the diff in front of you.
 A conflict in a hand-written R script is a genuine disagreement and
 deserves a human. A conflict in a file that a program writes is
 different. Resolve it by regenerating the file, never by editing
-it. A conflict in `renv.lock` looks like a JSON (JavaScript Object
-Notation) merge failure, but it is a real dependency disagreement.
-Decide which dependency state you want and take that side's
-lockfile. Then rebuild from it with `renv::restore()`, reinstall
-anything of yours that is genuinely still needed, and run
-`renv::snapshot()` (@sec-renv explains the three verbs).
+it. Lockfiles and caches conflict too. @sec-renv-conflicts
+resolves a lockfile conflict by regenerating the lockfile, and
+@sec-quarto shows how to regenerate a `_freeze/` entry; both
+wait until you know the tools that write those files.
 
 ::: {.callout-warning title='Pitfall'}
 **Under a rebase, `--theirs` is your own work.** Taking one side
@@ -541,7 +544,7 @@ above, the roles are reversed. `--ours` is the upstream you are
 replaying onto, and `--theirs` is your own commit. The command
 succeeds either way, and the file looks plausible either way. To
 avoid guessing, name the commit instead of the side:
-`git checkout origin/main -- renv.lock` takes the version on
+`git checkout origin/main -- R/cohort.R` takes the version on
 `origin/main` in either case.
 :::
 
@@ -595,15 +598,6 @@ of this book's repository receives seven of the eight HF-HOME
 files with every line ending changed, and every checksum with
 them; with it, all eight arrive unchanged. The book's repository
 carries this rule.
-
-You may see `renv.lock merge=ours` recommended for the
-lockfile. Leave it out. Git defines no `ours` merge driver, so
-on its own the line does nothing and the lockfile still
-conflicts. Once someone also runs
-`git config merge.ours.driver true`, Git silently keeps your
-lockfile and discards your collaborator's on every merge. There is
-then no conflict to prompt the regeneration described above. That
-is picking a side wholesale, without the decision.
 
 Without the line-ending declaration, a team that mixes Windows and
 macOS machines will eventually produce a diff in which every line
@@ -1167,8 +1161,8 @@ fetch-and-look step is the habit of @sec-git-teams-remotes.
 3. Because a pull request supplies a second reader, which trust
    between colleagues does not. It provides a second pair of
    eyes on a statistical change before it becomes the analysis
-   of record. It provides a CI run against the proposed state
-   rather than after the fact. It also leaves a durable written
+   of record. It provides a CI run on the result of merging the
+   proposal into `main`, before the merge rather than after it. It also leaves a durable written
    record of the reasoning, attached to the change itself.
    Finally, it catches the one failure mode that no amount of
    individual care can prevent, namely two changes that are

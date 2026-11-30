@@ -7,8 +7,9 @@ possibly different, cohort than the one the methods section
 describes. Second, it can multiply rows. This happens when a key
 that should be unique is not. A patient then contributes several
 times to an estimate that assumed one contribution. The first
-failure shrinks the denominator, and the second corrupts the
-standard errors. In both cases the data frame looks like the one
+failure shrinks the denominator. The second gives some patients
+extra weight, which biases the estimate toward them and understates
+its standard error. In both cases the data frame looks like the one
 you wanted. Simple arithmetic catches both. We state how many rows
 the result should have, and check that against how many it does.
 
@@ -317,14 +318,45 @@ it is easiest to debug. Without it, the bug would appear three
 scripts later as a standard error that is too small.
 
 ::: {.callout-warning title='Pitfall'}
-**A one-to-many join multiplies rows without a warning.** `dplyr`
-warns only when keys repeat on *both* sides. Suppose each visit key
-is unique, and a patient appears twice in `demographics` (a
-re-consent appended rather than replaced). Then
-`left_join(visits, demographics)` quietly returns an extra row for
-every visit of that patient. Only `relationship = "many-to-one"`
-turns this into an error.
+**A one-to-many join can multiply rows without a warning.**
+`dplyr` warns only when some key repeats on *both* sides. Suppose a
+patient appears twice in `demographics` (a re-consent appended
+rather than replaced). If `patient_id` is unique in the left table
+(one row per patient), the join quietly returns an extra row for
+that patient. In `visits`, where `patient_id` repeats because most
+patients have several visits, the same duplicate repeats the key on
+both sides and triggers the many-to-many warning instead. Either
+way, only `relationship = "many-to-one"` turns it into an error.
 :::
+
+```{r}
+#| label: joins-pitfall-guard
+#| include: false
+# The Pitfall: a duplicated demographics patient is silent against a
+# left table with one row per patient, warns against visits (key
+# repeated on both sides), and errors under many-to-one.
+local({
+  demo_dup <- bind_rows(demographics, demographics[1, ])
+  warned <- function(expr) {
+    w <- FALSE
+    withCallingHandlers(expr, warning = function(c) {
+      w <<- TRUE
+      invokeRestart("muffleWarning")
+    })
+    w
+  }
+  one_per_patient <- distinct(visits, patient_id)
+  stopifnot(
+    !warned(left_join(one_per_patient, demo_dup, by = "patient_id")),
+    nrow(left_join(one_per_patient, demo_dup, by = "patient_id")) ==
+      nrow(one_per_patient) + 1,
+    warned(left_join(visits, demo_dup, by = "patient_id")),
+    inherits(try(left_join(visits, demo_dup, by = "patient_id",
+                           relationship = "many-to-one"),
+                 silent = TRUE), "try-error")
+  )
+})
+```
 
 ### Exercises
 
@@ -436,9 +468,38 @@ reference_ranges <- tibble(
 labs |>
   left_join(visits, by = "visit_id") |>
   left_join(demographics, by = "patient_id") |>
-  mutate(age_group = "50-70") |>
+  mutate(age_group = if_else(between(age, 50, 70), "50-70",
+                             NA_character_)) |>
   left_join(reference_ranges,
             by = c("test_code", "sex", "age_group"))
+```
+
+The age band is derived from `age`, not typed in, because it is
+part of the key. P002 is 71, outside the only band the reference
+table covers, so P002's hemoglobin gets no reference range. The
+join raises no error. The last row of @tbl-join-checklist, a count
+of `NA` in the right-hand columns, is what reveals it.
+
+```{r}
+#| label: joins-compound-key-guard
+#| include: false
+# 'P002 is 71', 'P002's hemoglobin gets no reference range', and the
+# right-hand NA count reveals it.
+local({
+  out <- labs |>
+    left_join(visits, by = "visit_id") |>
+    left_join(demographics, by = "patient_id") |>
+    mutate(age_group = if_else(between(age, 50, 70), "50-70",
+                               NA_character_)) |>
+    left_join(reference_ranges,
+              by = c("test_code", "sex", "age_group"))
+  missing_range <- out[is.na(out$lower), ]
+  stopifnot(demographics$age[demographics$patient_id == "P002"] == 71,
+            nrow(missing_range) == 1,
+            missing_range$patient_id == "P002",
+            missing_range$test_code == "HGB",
+            sum(is.na(out$lower)) == 1)
+})
 ```
 
 ### Key types and representation
@@ -498,7 +559,7 @@ ones.
 
 ::: {.callout-note collapse='true' title='Solution'}
 ```{r}
-#| label: soln-15-4
+#| label: soln-15-3
 cohort_1 <- tibble(patient_id = c("P001", "P002"),
                    status = c("enrolled", "enrolled"))
 cohort_2 <- tibble(patient_id = c("P002", "P003"),
@@ -584,7 +645,7 @@ as row 12 of the other. When the tables share a key, join on it.
 
 ::: {.callout-note collapse='true' title='Solution'}
 ```{r}
-#| label: soln-15-3
+#| label: soln-15-4
 #| message: false
 library(tidyr)
 
@@ -834,8 +895,7 @@ would silently count some visits twice.
 
 ## Further reading
 
-- [@wickham2023r4ds] Chapters 19 and 20, the `dplyr` two-table
-  verbs.
+- [@wickham2023r4ds] Chapter 19, the `dplyr` two-table verbs.
 - [@bryan2019stat545] Chapters 14 to 16, joins and lookups.
 - The `dplyr` 1.1.0 release notes for the `relationship` argument
   and the many-to-many warning.

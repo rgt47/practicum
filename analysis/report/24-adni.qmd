@@ -58,6 +58,9 @@ library(dplyr)
 library(ggplot2)
 library(gtsummary)
 library(glmnet)
+library(survival)   # exercise 1
+library(gt)         # exercise 2
+library(png)        # exercise 3
 ```
 
 **You'll be able to.**
@@ -211,8 +214,22 @@ explicitly.
 ### Scaffolding
 
 Assemble the compendium by hand (@sec-zzcollab-assemble) or with a
-framework. With the in-house `zzcollab` (@sec-zzcollab-optional),
-the session is (display-only):
+framework. By hand, after the layout and `renv::init()`, add the
+modeling packages, `glmnet` for penalized regression and
+`survival` for time-to-event handling of dropout, record them,
+and rebuild the image (display-only):
+
+```r
+renv::install(c('glmnet', 'survival'))
+renv::snapshot()
+```
+
+```bash
+docker build --platform linux/amd64 -t adni-mci .
+```
+
+With the in-house `zzcollab` (@sec-zzcollab-optional), written by
+this book's authors, the session is (display-only):
 
 ```bash
 mkdir adni-mci
@@ -221,10 +238,9 @@ zzc tidyverse            # scaffold the Five Pillars
 make r                   # enter R inside the container
 ```
 
-`zzcollab` has no modeling profile. Install the modeling packages
-inside the container: `glmnet` for penalized regression and
-`survival` for time-to-event handling of dropout. Record them with
-`make snapshot`, and rebuild the image with `make docker-build`.
+`zzcollab` has no modeling profile. Install the same packages
+inside the container, record them with `make snapshot`, and
+rebuild the image with `make docker-build`.
 
 `ADNIMERGE` is not on CRAN (the Comprehensive R Archive Network)
 or public GitHub. It is distributed as a source tarball through the
@@ -244,9 +260,17 @@ renv::snapshot()
 `renv.lock` now records the `ADNIMERGE` version, with a local
 rather than a repository source. `renv::restore()` cannot download
 it for a collaborator. Instead, each collaborator obtains the same
-tarball from LONI under their own DUA. They place it where `renv`
-looks for local sources (see `?renv::paths`, `RENV_PATHS_LOCAL`).
-The restore then installs the same version.
+tarball from LONI under their own DUA. They place it in the
+package cellar, the folder where `renv::restore()` looks for
+packages that no repository serves (see `?renv::paths`). The
+restore then installs the same version. The default cellar,
+`renv/cellar/`, is inside the project. `renv`'s own
+`renv/.gitignore` keeps it out of Git, but the canonical
+`.dockerignore` (@sec-docker-canonical) does not exclude it, so
+the Dockerfile's `COPY . .` would put the tarball, and with it
+the data, into the image. Point
+the `RENV_PATHS_CELLAR` environment variable at a folder outside
+the project instead, so that the tarball never sits in the tree.
 
 Under `analysis/`, the compendium grows:
 
@@ -419,6 +443,13 @@ code.
 
 ## Building the analytic cohort {#sec-adni-cohort}
 
+In the project, the analysis plan of @sec-adni-sap is written and
+tagged before this script first runs. The chapter presents the
+plan after the cohort, Table 1, and the trajectories only for
+exposition, because its terms are easier to read once the cohort
+exists. A reviewer checks the order of commits, not the order of
+sections, and your project's commits should show the plan first.
+
 ### From visits to one row per participant
 
 In the real project, `scripts/01-build-cohort.R` begins
@@ -517,6 +548,21 @@ the study afterward. A participant who has not converted counts as
 a non-converter only if followed through the three-year visit; one
 who left earlier without converting has an unobserved outcome.
 
+The next paragraphs use five terms from survival analysis and
+penalized regression. The companion book develops the methods;
+@tbl-adni-terms gives only what each one does.
+
+| Term | Meaning |
+|---|---|
+| Censoring | Follow-up ends before the event is seen, so the event time is known only to exceed the last observation |
+| Kaplan-Meier estimate | The proportion still event-free over time, computed from censored data by multiplying, at each event time, the share of those still followed who did not have the event; one minus it at three years is the three-year risk |
+| Cox model | A regression for time to event that multiplies a baseline event rate by a factor for each predictor; censored participants count for as long as they were followed |
+| Discrete-time model | A logistic regression on one row per participant per interval followed, so that censored participants contribute the intervals they were seen |
+| Elastic net | A penalized regression that shrinks coefficients toward zero; $\alpha$ mixes the lasso ($\alpha = 1$) and ridge ($\alpha = 0$) penalties, and $\lambda$ sets the strength |
+
+: Survival and penalized-regression terms used in this chapter.
+{#tbl-adni-terms}
+
 The code excludes those participants. That is simple and common,
 and it removes the misclassification. However, it is not neutral.
 Converters who left early stay in, while non-converters who left
@@ -537,7 +583,7 @@ excluded count goes in the follow-up box of
 #| label: adni-naive-rate
 #| echo: false
 naive_pct <- round(100 * mean(cohort$converted_by_3y))
-correct_pct <- round(100 * mean(analytic_cohort$converted_3y))
+excluded_pct <- round(100 * mean(analytic_cohort$converted_3y))
 n_unobserved <- sum(!cohort$outcome_observed)
 ```
 
@@ -546,7 +592,9 @@ n_unobserved <- sum(!cohort$outcome_observed)
 #| include: false
 # The Pitfall below calls the naive proportion an understatement
 # ('a number that is too low') relative to the observed-outcome one.
-stopifnot(n_unobserved > 0, naive_pct < correct_pct)
+# Its 'exclusion overstates the risk in turn' and 'Kaplan-Meier ...
+# closer than either' are asserted in soln-24-1-verify.
+stopifnot(n_unobserved > 0, naive_pct < excluded_pct)
 ```
 
 ::: {.callout-warning title='Pitfall'}
@@ -555,11 +603,13 @@ error.** Skip the `outcome_observed` filter and every one of the
 `r n_unobserved` participants who left early without converting
 becomes a non-converter. On the synthetic data the three-year
 conversion proportion is then `r naive_pct`%, against
-`r correct_pct`% among participants whose outcome was observed.
-(Exercise 1 compares both with the truth.) Every model fitted to
-that outcome inherits the understatement. The code runs, the
-table looks plausible, and the family in the opening hears a
-number that is too low.
+`r excluded_pct`% among participants whose outcome was observed.
+The second number is not the truth either: exclusion overstates
+the risk in turn. Exercise 1 compares both with the truth, and the
+Kaplan-Meier estimate there is closer to it than either. Every
+model fitted to the naive outcome inherits the understatement.
+The code runs, the table looks plausible, and the family in the
+opening hears a number that is too low.
 :::
 
 ::: {.callout-important title='LLM prompt'}
@@ -1015,7 +1065,7 @@ locked from what is exploratory.
 | Model | Penalized logistic regression with elastic net, tuning $\alpha \in \{0, 0.5, 1\}$ and a grid of $\lambda$ | Other model classes, reported as such |
 | Validation | 10-fold cross-validation at the participant level; outer 80/20 holdout for final performance | Repeated or nested resampling |
 | Metrics | AUC with bootstrap 95% confidence interval (CI; 1,000 resamples); calibration plot with calibration slope and intercept, as TRIPOD+AI expects | Decision-curve analysis |
-| Threshold | Youden index on the training data, held fixed for evaluation; sensitivity, specificity, PPV, and NPV at that threshold | Alternative thresholds |
+| Threshold | The threshold that maximizes the Youden index (sensitivity plus specificity minus 1) on the training data, held fixed for evaluation; sensitivity, specificity, PPV, and NPV at that threshold | Alternative thresholds |
 | Subgroups | None | Performance by EMCI and LMCI |
 | Missing data | Complete case for predictors, with counts; participants without an observed three-year outcome excluded (@sec-adni-cohort), with a censored time-to-event analysis as the sensitivity analysis | Multiple imputation as a sensitivity analysis |
 
@@ -1026,6 +1076,16 @@ and NPV are the positive and negative predictive values.
 The primary finding is valid because it was not selected after
 looking at the data. Tag the SAP commit before the cohort is built
 (@sec-analysis-plan-tagging), so that the order is provable.
+
+Exclusion as the primary dropout method has a cost that the
+validation cannot reveal. The excluded cohort overstates the
+three-year risk (exercise 1), and a model fitted to it inherits
+that level, so its predicted risks run high for the enrolled
+population. The held-out test set is drawn from the same excluded
+cohort, so the calibration plot and slope of @sec-adni-model
+cannot show the overstatement. The censored time-to-event
+analysis is the check, and a report that keeps exclusion as
+primary should say so.
 
 ```{r}
 #| label: adni-prompt-profile-guard
@@ -1145,6 +1205,27 @@ saveRDS(predictions, file.path(derived, 'predictions.rds'))
 Storing the held-out predictions lets the figures and tables be
 regenerated without refitting, which matters when refitting is
 expensive.
+
+```{r}
+#| label: adni-overstate-guard
+#| include: false
+# The SAP section says the excluded cohort overstates the
+# three-year risk (exercise 1), that the model's predicted risks
+# 'run high for the enrolled population' (read as: their mean over
+# every baseline MCI participant with complete predictors exceeds
+# the Kaplan-Meier three-year risk), and that the held-out test set
+# cannot show it (read as: mean prediction within 5 points of the
+# test set's observed proportion).
+local({
+  enrolled <- filter(cohort,
+                     if_all(all_of(predictors), \(x) !is.na(x)))
+  p_enrolled <- as.numeric(predict(best, design(enrolled),
+                                   s = 'lambda.min', type = 'response'))
+  stopifnot(risk[['excluded']] > risk[['target']],
+            mean(p_enrolled) > km_risk(adnimerge),
+            abs(mean(p_test) - mean(test$converted_3y)) < 0.05)
+})
+```
 
 ### Discrimination, calibration, and the threshold
 
@@ -1387,12 +1468,15 @@ carry DUA-restricted data without anyone intending it to. Whether
 yours does depends on your Dockerfile, which this chapter does not
 show, so treat the following as a likely risk to check, not a
 tested result. If the image build restores `renv.lock` while the
-tarball is reachable (in the build context, or in the
-`RENV_PATHS_LOCAL` cache), the package and its data are installed
-in the image, and publishing the image publishes the data. If the
-tarball is absent, the build that restores the full lock file
-fails for every reviewer instead. Keep `data/raw/` and the tarball
-out of the build context with a `.dockerignore` entry, build the
+tarball is reachable (in the build context, for example in the
+default cellar `renv/cellar/`, or in the folder that
+`RENV_PATHS_CELLAR` names), the package and its data are installed
+in the image, and publishing the image publishes the data. A
+tarball left in the build context is copied into the image by
+`COPY . .` even when nothing installs it. If the tarball is
+absent, the build that restores the full lock file fails for
+every reviewer instead. Keep `data/raw/` and `renv/cellar/` out
+of the build context with `.dockerignore` entries, build the
 public image from a lock file or `renv` profile without
 `ADNIMERGE`, and inspect the image before you push it
 (display-only):
@@ -1400,10 +1484,18 @@ public image from a lock file or `renv` profile without
 ```bash
 docker run --rm adni-mci:public Rscript -e \
   "quit(status = as.integer(requireNamespace('ADNIMERGE')))"
+docker run --rm adni-mci:public sh -c \
+  "! find / -xdev -iname 'adnimerge*' 2>/dev/null | grep -q ."
 ```
 
-The command exits with status 1 when the package is present; make
-your publish step stop on that. If the image must contain
+Each command exits with status 1 when it finds restricted data,
+the first as an installed package and the second as any file or
+folder whose name starts with `adnimerge` in any case: the
+tarball, and also the frozen `adnimerge_20260301.rds` or
+`adnimerge_clean.rds` if either slipped into the build context.
+Other derived files, such as `analytic_cohort.rds`, need the
+`.dockerignore` entries; no name search finds them all.
+Make your publish step stop on either. If the image must contain
 `ADNIMERGE`, push it only to a private registry that your DUA
 permits, never to a public one.
 
@@ -1416,19 +1508,23 @@ used.
 
 ### Verifying reproducibility
 
-Before submitting, in a `zzcollab` project (display-only; the
-tool-neutral equivalents are in @sec-zzcollab-audit):
+Before submitting, run the pillar audit of @sec-zzcollab-audit,
+then rebuild the image without the cache and render the paper in
+it, as @sec-rrtools-build does (display-only):
 
 ```bash
-make check-renv-no-fix      # code, DESCRIPTION, and renv.lock agree
-make docker-rebuild         # the image builds without the cache
-make docker-render REPORT=analysis/paper/paper.qmd
+docker build --no-cache --platform linux/amd64 -t adni-mci:check .
+docker run --rm --platform linux/amd64 \
+  -v "$(pwd)/analysis/paper:/work/analysis/paper" adni-mci:check
 ```
 
-Then, on a colleague's machine: `git clone`, `make docker-build`,
-and the same render. Expect bit-identical output for the
-deterministic parts and rounding-level differences only where
-floating-point order matters.
+In a `zzcollab` project the same steps are
+`make check-renv-no-fix`, `make docker-rebuild`, and
+`make docker-render-qmd FILE=analysis/paper/paper.qmd`
+(@tbl-zzcollab-make). Then, on a colleague's machine: `git clone`,
+the same build, and the same render. Expect bit-identical output
+for the deterministic parts and rounding-level differences only
+where floating-point order matters.
 
 ::: {.callout-note collapse='true' title='Check'}
 **Question.** A reviewer without ADNI access reruns your
@@ -1452,9 +1548,10 @@ other.
    counted as non-converters give a lower risk that looks entirely
    reasonable; the `outcome_observed` filter and its assertion make
    the choice loud.
-3. **Habit 12: send structure, not data.** Under a DUA, the
-   schema, the synthetic generator, and aggregates are all a model
-   or a reviewer ever needs to see.
+3. **Habit 12: every model output is a hypothesis until
+   verified.** Send structure, not data: under a DUA, the schema,
+   the synthetic generator, and aggregates are all a model or a
+   reviewer ever needs to see.
 
 ## Cumulative practice
 

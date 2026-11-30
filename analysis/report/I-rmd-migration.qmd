@@ -131,9 +131,11 @@ quarto convert notebook.ipynb -o notebook.qmd
 quarto convert notebook.qmd -o notebook.ipynb
 ```
 
-For collaborators who prefer Jupyter, this conversion is lossless:
-text becomes Markdown, code becomes cells, and metadata
-round-trips.
+For collaborators who prefer Jupyter, this conversion keeps the
+text, the code, and the cell metadata: text becomes Markdown and
+code becomes cells. It does not keep outputs, because a `.qmd`
+stores none; they are regenerated only when you render. Convert
+an executed notebook and back, and its outputs are gone.
 
 ::: {.callout-important title='LLM prompt'}
 A model can convert a long document faster than you can, provided
@@ -453,12 +455,16 @@ provisioning is part of the build rather than a precondition of
 it:
 
 ```r
-reticulate::py_require("pandas")
+reticulate::py_require("pandas==2.2.3")
 ```
 
-Modern `reticulate` reads those declarations and provisions an
-ephemeral environment, which means the requirement travels with
-the source.
+`reticulate`, from version 1.41.0, reads those declarations and
+provisions an ephemeral environment, which means the requirement
+travels with the source. Give the version, as you would in
+`renv.lock`: an unversioned requirement resolves to whatever is
+newest on the day of the render, which records the dependency
+but not the environment. Provisioning also needs network access
+at render time.
 
 Many projects use a different approach: a `requirements.txt`
 plus an instruction to run `pip install -r`. It is weaker, for a
@@ -502,15 +508,16 @@ interpreter already on your machine, supplied the packages.
 
 ## Rules of thumb
 
-1. **Habit 8: a clean render is not a correct render.** After
+1. **Habit 8, applied to documents: a clean render is not a
+   correct one.** After
    every conversion or migration, grep the output for `?@` and
    compare figure and table numbers with the old build.
 2. **Habit 3: version control from day one.** Migrate on a branch,
    and leave anything tagged at submission on the toolchain that
    produced it.
 3. **Habit 4: pin the environment.** Declare every language's
-   packages in the document (`py_require()`) or the lockfile, not
-   in a README.
+   packages, with versions, in the document (`py_require()`) or
+   the lockfile, not in a README.
 
 ## Cheat sheet
 
@@ -522,7 +529,7 @@ interpreter already on your machine, supplied the packages.
 | `.ipynb` to and from `.qmd` | `quarto convert notebook.ipynb` |
 | Find unconverted references | `grep -rn '\\@ref(' --include='*.qmd' .` |
 | Find unresolved references | `grep -rn '?@' _book/` |
-| Declare Python packages | `reticulate::py_require("pandas")` |
+| Declare Python packages | `reticulate::py_require("pandas==2.2.3")` |
 
 : Migrating from R Markdown at a glance. {#tbl-rmd-cheat-sheet}
 

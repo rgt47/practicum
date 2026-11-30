@@ -10,8 +10,15 @@ William Weld. Three of them were men, and only one lived in his
 ZIP code. The released records were his
 [@sweeney2002kanonymity]. Nothing in the file was a name, and
 nothing about it looked wrong. The identification came from the
-combination of ordinary fields. The same is true of every
-clinical dataset you will release.
+combination of ordinary fields. His case was unusually public,
+but the mechanism is general, and it applies to the clinical
+datasets you will release, as the census estimates below
+show.^[Weld's collapse and hospitalization had been widely
+reported, which made him unusually easy to single out.
+Barth-Jones argues that the case therefore overstates how
+reliably a linkage attack succeeds against an ordinary person
+[@barthjones2012weld]. The population estimates in
+@sec-deident-promise carry the general claim.]
 
 ::: {.bookepigraph}
 ```{=latex}
@@ -112,8 +119,15 @@ platform, or a research partner outside those categories are not
 governed by it. They are still governed by the data use
 agreement, the IRB's conditions, and state privacy laws, and
 HIPAA's two de-identification methods remain a sound technical
-standard for them. Under the European General Data Protection
-Regulation (GDPR), data that could be attributed to a person by
+standard for them. Some state laws reach health data that HIPAA
+does not. Washington's My Health My Data Act (2023), for example,
+covers consumer health data held by app and wearable companies
+[@wa2023mhmda]. Its exemption for HIPAA-de-identified data
+covers data derived from protected health information and the
+other health care and research records the law lists, not
+consumer data collected outside them. Ask your privacy office or counsel which regime
+applies before relying on HIPAA's pathways. Under the European
+General Data Protection Regulation (GDPR), data that could be attributed to a person by
 using additional information, such as a retained crosswalk, are
 pseudonymized and remain personal data [@euparl2016gdpr, Recital
 26]. 'De-identified under Safe Harbor' therefore does not mean
@@ -360,8 +374,11 @@ the crosswalk from identifier to medical record number on a
 separate, access-controlled system and never releases it or the
 method used to make it. Because the identifier is not derived
 from any information about the patient, it is a re-identification
-code under 45 CFR 164.514(c), and the analysis files remain
-de-identified under Safe Harbor. We considered a salted hash of
+code under 45 CFR 164.514(c), so the key itself does not prevent
+a Safe Harbor claim. Visit dates will not be released; intervals
+from randomization will be computed before release, as our
+privacy office has confirmed it accepts, and no other date
+element finer than the year will be included. We considered a salted hash of
 the medical record number, which would let later extracts link
 without a lookup; because a hash is derived from the record
 number, it would remain an identifier under Safe Harbor, and its
@@ -455,10 +472,15 @@ patient, keeps the intervals while hiding the calendar dates.
 Generalizing dates to the year destroys the intervals. Choosing
 the shift commits the release to Expert Determination, because a
 shifted date is still a full date, finer than the year Safe
-Harbor allows. The alternative that stays inside Safe Harbor is
-to compute the intervals before release and ship
-`days_to_visit` instead of any date, which works whenever the
-analysis plan names the intervals in advance.
+Harbor allows. The usual alternative under Safe Harbor is to
+compute the intervals before release and ship `days_to_visit`
+instead of any date, which works whenever the analysis plan
+names the intervals in advance. The rule's text does not mention
+intervals (45 CFR 164.514(b)(2)(i)(C)), so the position rests on
+interpretation: it holds only if no released year or interval
+pins down a date or an age over 89, and the 'no actual
+knowledge' condition still applies. Confirm it with your privacy
+office.
 :::
 
 ## Obligations that survive de-identification {#sec-deident-obligations}
@@ -547,8 +569,9 @@ single someone out. @sec-ethics-floor and
    file, never as an edit of it.
 2. **Habit 5: pre-specify, then tag.** Decide the pathway, and
    the intervals the analysis needs, before the release is built;
-   intervals named in advance can be computed and shipped inside
-   Safe Harbor.
+   intervals named in advance can be computed and shipped instead
+   of dates, which is widely read as compatible with Safe Harbor
+   when no interval pins down a date.
 3. **Habit 12: send the model structure, not data.** A schema
    may go to any approved tool; PHI goes only where the governing
    agreement allows, and often nowhere.
@@ -567,7 +590,8 @@ A model reply: 'De-identified data cannot keep full dates under
 Safe Harbor, which allows only the year. There are three ways
 forward. If the analysis needs only intervals, such as days from
 discharge to each visit, we can compute them before release and
-stay within Safe Harbor. If it needs the dates themselves, a
+ship no dates, which is widely read as compatible with Safe
+Harbor; our privacy office will confirm it. If it needs the dates themselves, a
 limited data set keeps them, but it is still PHI and requires a
 data use agreement that forbids re-identification and contact.
 Shifted dates that keep intervals are possible only under an
@@ -592,7 +616,7 @@ or the agreements cannot deliver.
 | Dates under Safe Harbor | Year only; ages over 89 pooled as '90+', with their birth year removed | Day-level dates; identifying the very old |
 | ZIP codes under Safe Harbor | First three digits; `000` where the area has 20,000 or fewer people | Small-area identification |
 | A linkage key | Random study ID, crosswalk held back (164.514(c)); a hash of the MRN remains an identifier | A derived re-identification code |
-| Intervals needed | Compute them before release, or shift dates per patient under Expert Determination | Losing the analysis, or a full date under a Safe Harbor label |
+| Intervals needed | Compute them before release (confirm with the privacy office that no interval pins down a date), or shift dates per patient under Expert Determination | Losing the analysis, or a full date under a Safe Harbor label |
 | Dates needed | A limited data set under a DUA; it is still PHI | Treating a limited data set as de-identified |
 | Data received under a DUA | Its terms bind after de-identification | Redistribution the agreement forbids |
 | A language model | Schema and synthetic rows only (@sec-ai-governance) | Disclosure in a prompt |

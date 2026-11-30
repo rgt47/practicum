@@ -125,11 +125,14 @@ one.
 The `targets` package [@landau2021targets] automates the
 bookkeeping. You declare the steps. `targets` works out their
 dependencies and order, runs only what has changed and what
-depends on it, and skips the rest. It is the R successor to GNU
-Make, designed around R objects rather than files. The benefit is
-partly speed, but mostly trust. When `targets` reports that a
-target is up to date, the target reflects the current code and
-data. A hand re-run cannot promise that.
+depends on it, and skips the rest. It is a Make-like pipeline tool
+for R, the successor to the `drake` package [@landau2021joss],
+designed around R objects rather than files. The benefit is partly
+speed, but mostly trust. When `targets` reports that a target is
+up to date, the target reflects the current code and data that
+`targets` tracks: its functions, the other targets it uses, and
+the files declared with `format = "file"`. A hand re-run cannot
+promise even that.
 
 The organizing idea is the [**directed acyclic graph**](F-glossary.qmd#gloss-dag) (DAG). Each
 step is a node; an arrow from step A to step B means B uses A's
@@ -960,6 +963,18 @@ and computational-biology groups. A biostatistician who
 collaborates with such a group will meet it on the Python side of
 a mixed project, even when the statistical analysis stays in R.
 
+`targets` can also run independent targets in parallel, so a
+simulation need not leave the pipeline to use a cluster. One
+line in `_targets.R`,
+`tar_option_set(controller = crew::crew_controller_local(workers = 4))`,
+sends targets to four local worker processes. The `crew.cluster`
+package supplies controllers that submit them to SLURM and other
+schedulers instead, as jobs that replace the hand-written array
+of @sec-cloud-hpc. The pipeline keeps its record of what is up to
+date either way. (Checked with `targets` 1.12.1, `crew` 1.3.3, and
+`crew.cluster` 0.4.0 in November 2026; neither `crew` package is
+in this book's lockfile.)
+
 ### Python interoperability from an R-primary compendium
 
 A project that is R-primary but needs one Python step (an
@@ -1051,16 +1066,16 @@ this section's `reticulate` and shell-out options do.
 
 ## Cumulative practice
 
-7. *Cumulative (uses @sec-renv).* Put this chapter's pipeline in a
+9. *Cumulative (uses @sec-renv).* Put this chapter's pipeline in a
    compendium of your own, with `renv` initialized. Snapshot so
    that the lockfile records `targets`, `readr`, and `dplyr`, clone
    the repository into a new directory, run `renv::restore()`, and
    confirm that `tar_make()` builds every target there and that
    `tar_read(table_2)` matches the original.
-8. *On your own work (no key).* Convert a small analysis of yours
-   (read, clean, model, plot) into a pipeline with one target per
-   step and the functions in `R/`. Record which hidden dependencies
-   on files or global variables you had to remove.
+10. *On your own work (no key).* Convert a small analysis of
+    yours (read, clean, model, plot) into a pipeline with one
+    target per step and the functions in `R/`. Record which hidden
+    dependencies on files or global variables you had to remove.
 
 ## Cheat sheet
 
@@ -1092,7 +1107,8 @@ this section's `reticulate` and shell-out options do.
 
 1. A dependency-aware tool rebuilds exactly the steps that
    are downstream of the change and leaves the rest alone,
-   and it guarantees that nothing stale survives. Re-sourcing
+   and, for every dependency it can see, nothing stale
+   survives. Re-sourcing
    all your scripts by hand either wastes time re-running
    unchanged steps or, worse, forgets a step and leaves a
    downstream result built from a stale intermediate.

@@ -129,9 +129,9 @@ deliverable.
 The design is display-only here, since `teal` is not installed in
 this book's environment. However, the shape is worth knowing,
 because it generalizes beyond Roche's own use. A `teal` app is
-built by calling `init()` with two arguments. The first is a set
-of ADaM-like datasets (`CDISCFilterableTeal`, mirroring the ADaM
-data structures introduced in @sec-cdisc). The second is a list of
+built by calling `init()` with two arguments. The first is a
+`teal_data` object built by `cdisc_data()` from ADaM datasets
+(@sec-cdisc), which records how they join. The second is a list of
 *modules*. Each module is a self-contained analysis view (a summary
 table, a Kaplan-Meier plot, an adverse-event listing), and all of
 them share a common filter panel built once by the framework.
@@ -140,18 +140,21 @@ them share a common filter panel built once by the framework.
 library(teal)
 library(teal.modules.clinical)
 # display-only: teal and its module packages are not installed
-# here; this sketch shows the shape of the API, not a runnable app
+# here; this sketch shows the shape of the API, not a runnable app.
+# Real modules take more required arguments (for tm_g_km, arm_var,
+# paramcd, and others), omitted here.
 
 app <- init(
   data = cdisc_data(
-    ADSL = hf_adsl,   # subject-level analysis dataset
-    ADAE = hf_adae     # adverse-event analysis dataset
+    ADSL  = hf_adsl,   # subject-level analysis dataset
+    ADTTE = hf_adtte,  # time-to-event analysis dataset
+    ADAE  = hf_adae    # adverse-event analysis dataset
   ),
   modules = modules(
     tm_t_summary(label = "Baseline characteristics",
                  dataname = "ADSL"),
     tm_g_km(label = "Time to event",
-            dataname = "ADSL"),
+            dataname = "ADTTE"),
     tm_t_events(label = "Adverse events",
                 dataname = "ADAE")
   )

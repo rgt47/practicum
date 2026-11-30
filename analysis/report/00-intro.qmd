@@ -16,6 +16,13 @@ Ross (c. 350 BCE)
 
 ## What is 'practicum'?
 
+An analysis can be wrong without ever stopping. A join
+multiplies rows, a package update changes a number, a
+figure is drawn from a file that no step rebuilt, and
+each time the code runs to the end without complaint.
+Catching those failures is a set of habits, and habits
+are learned by practice, not by reading about them.
+
 A practicum is a supervised, hands-on course of study.
 We intend this book as a practicum in the fullest
 sense: it teaches skills that cannot be acquired by
@@ -55,7 +62,7 @@ study.
 |---|---|---|---|
 | Why and with whom | Why work reproducibly, and what do you owe your collaborators and the people in the data? | @sec-why, @sec-team-science, @sec-deident | The three kinds of reproducibility, the intake conversation, the HIPAA pathways |
 | Your toolkit | What do you work with every day, how do you keep a history of it, and how does it run on another machine? | @sec-shell (optional), @sec-workstation, @sec-git-solo, @sec-git-teams, @sec-renv, @sec-docker, @sec-zzcollab, @sec-ai-coding | R and an IDE, Git and GitHub, `renv`, Docker, the research compendium, language models and coding agents |
-| Data in hand | How do raw files become an analysis dataset you can trust? | @sec-acquisition, @sec-apis, @sec-wrangling, @sec-types, @sec-joins, @sec-databases (optional), @sec-graphics, @sec-missing, @sec-deident-practice | `readr`, `dplyr`, `tidyr`, `forcats`, `stringr`, `lubridate`, `ggplot2`, `naniar`, `mice`; optionally SQL and `dbplyr` |
+| Data in hand | How do raw files become an analysis dataset you can trust? | @sec-acquisition, @sec-apis, @sec-wrangling, @sec-types, @sec-functions, @sec-joins, @sec-databases (optional), @sec-graphics, @sec-missing, @sec-deident-practice | `readr`, `dplyr`, `tidyr`, `forcats`, `stringr`, `lubridate`, `purrr`, `ggplot2`, `naniar`, `mice`; optionally SQL and `dbplyr` |
 | Documents and pipelines | How does the analysis become a document that rebuilds itself, and how does it scale beyond one laptop? | @sec-quarto, @sec-targets, @sec-cloud | Quarto, `targets`, remote compute |
 | Analysis practice | How do you show that the analysis was planned in advance and computes what it claims? | @sec-analysis-plan, @sec-testing | The statistical analysis plan (SAP) and data management and sharing plan (DMSP), Git tags, `tinytest`, GitHub Actions |
 | Industry | How does the work meet the conventions of regulated drug development? | @sec-cdisc, @sec-sas | SDTM, ADaM, SAS |
@@ -84,20 +91,22 @@ may place the ethics chapter earlier, beside
 de-identification, as a prerequisite rather than a
 conclusion. Either order teaches the same argument.)
 
-Eight appendices follow. The first covers alternative
-wrangling paradigms, for reading code that is not
-tidyverse (@sec-alternative-wrangling). The second is
-the survey of peer programs on which several chapters
-base their case for existing (@sec-peer-survey). The
-third is an inventory of the lab's own software
-(@sec-lab-software). Several chapters use this
-software, and we disclose it rather than distribute it
-quietly. The remaining five are a glossary
+The appendices follow the parts. The first covers
+alternative wrangling paradigms, for reading code that
+is not tidyverse (@sec-alternative-wrangling). The
+second is the survey of peer programs on which several
+chapters base their case for existing
+(@sec-peer-survey). The third is an inventory of the
+lab's own software (@sec-lab-software). Several
+chapters use this software, and we disclose it rather
+than distribute it quietly. The rest are a glossary
 (@sec-glossary), an instructor guide
 (@sec-instructor-guide), a survey of AI tooling as of
 this edition (@sec-tooling), a guide to migrating R
-Markdown projects (@sec-rmd-migration), and an index to
-every chapter's cheat sheet (@sec-cheat-sheets).
+Markdown projects (@sec-rmd-migration), an index to
+every chapter's cheat sheet (@sec-cheat-sheets), and a
+guide to interactive deliverables such as Shiny apps
+(@sec-interactive-deliverables).
 
 @fig-book-map shows the shape of the whole. A reader
 who skips ahead will find the later parts assuming
@@ -172,7 +181,7 @@ rather than depth on any one method.
 
 The intended reader is a graduate student or
 early-career analyst in biostatistics or health data
-science who has working R fluency and is now
+science who has basic R familiarity and is now
 learning to operate professionally: that is, working
 on teams, satisfying regulatory requirements, and
 producing reproducible artifacts that survive peer
@@ -196,18 +205,17 @@ analysis-plan and communication chapters
 the two professions differ most, and they are worth
 reading for exactly that reason.
 
-We assume the following of the reader:
-
-- R proficiency at the level of *R for Data
-  Science* (Wickham, Çetinkaya-Rundel, and
-  Grolemund, 2nd edition).
-- Familiarity with statistical methods at the
-  master's level (linear and generalized linear
-  models, basic survival, regression diagnostics).
+We assume what the preface lists under
+[Prerequisites](preface.qmd#prerequisites): an
+undergraduate statistics background and basic R
+familiarity (subsetting, the pipe, writing functions).
 
 We do not, on the other hand, assume any of the
 following:
 
+- Master's-level methods. The chapters use regression
+  and survival models as worked examples of a workflow;
+  the companion volume teaches the models themselves.
 - Command-line experience; @sec-shell teaches it.
 - Prior Git, Docker, or `renv` experience.
 - Prior collaboration with clinical investigators.
@@ -228,9 +236,12 @@ following:
    typing forces you to read each character; the
    copy-paste does not.
 3. **Do** the exercises without consulting a
-   large language model (LLM). The cognitive cost of producing the
-   answer yourself is, it appears, part of the
-   learning.
+   large language model (LLM). Material you generate
+   yourself is remembered better than material you
+   only read. That is a laboratory finding about
+   memory, replicated across 86 studies
+   [@slamecka1978generation; @bertsch2007generation];
+   we assume it carries over to code.
 4. **Extend** by sending the LLM prompt callouts
    to a language model and critiquing the
    responses against your own work.

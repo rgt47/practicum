@@ -94,7 +94,9 @@ pipeline_diagram('analyze')
 ```
 
 ::: {.callout-note title='In this chapter'}
-**Reading time.** About 30 minutes.
+**Reading time.** About 60 minutes. On a first reading, the
+subsection 'Reference-based multiple imputation' and the section
+'Going further' can be left for later.
 
 **You'll need.** @sec-wrangling for `dplyr`, @sec-joins for the
 joins that assemble the trial data, and @sec-graphics for
@@ -954,7 +956,8 @@ Pool the $M$ analyses:
 - **Between-imputation variance** $B = \frac{1}{M-1} \sum_m (\hat\beta_m - \bar\beta)^2$.
 - **Total variance** $T = \bar U + (1 + 1/M) B$.
 
-The $(1 + 1/M)$ factor is a finite-sample correction. Degrees of
+The $(1 + 1/M)$ factor corrects for using a finite number of
+imputations $M$. Degrees of
 freedom use the Barnard-Rubin adjustment (the `mice` default), which
 produces slightly conservative t-tests for moderate $M$.
 `mice::pool()` does all of this. We can inspect the components:
@@ -965,10 +968,12 @@ produces slightly conservative t-tests for moderate $M$.
 pooled$pooled[c("term", "df", "fmi", "lambda")]
 ```
 
-`fmi`, the [**fraction of missing information**](F-glossary.qmd#gloss-fmi), says how much of the
-variance in $\hat\beta$ is due to missing data. `lambda` gives the
-proportion of total variance attributable to it. Values above 0.5
-mean the analysis relies heavily on the imputation model, and
+`lambda` is the share of the total variance $T$ that comes from
+between-imputation variation, $(1 + 1/M)B/T$. `fmi`, the
+[**fraction of missing information**](F-glossary.qmd#gloss-fmi),
+adjusts `lambda` for the degrees of freedom; when the degrees of
+freedom are large, the two nearly agree. Values of either above
+0.5 mean the analysis relies heavily on the imputation model, and
 sensitivity analysis matters more.
 
 ### Exercises
@@ -1095,9 +1100,12 @@ study drug or dying before the outcome is measured, are
 whether it exists. Consider
 a patient who stopped the study drug and was not followed. That
 patient has missing data for a *treatment-policy* estimand, which
-wants the outcome whatever the patient took. The same unrecorded
-value is not missing at all for a *hypothetical* estimand, which
-asks what would have happened had everyone stayed on treatment. The
+wants the outcome whatever the patient took. For a *hypothetical*
+estimand, which asks what would have happened had everyone stayed
+on treatment, the recorded value after stopping is not the one
+wanted. The wanted value is never observed for this patient, and
+the analysis must predict it from the data before the intercurrent
+event, usually under MAR. The
 E9(R1) addendum of the International Council for Harmonisation
 (ICH) builds the trial's question around these intercurrent events.
 @sec-analysis-plan-estimands works through them for HF-HOME. Fix
@@ -1170,11 +1178,27 @@ trajectory from the reference (control) arm
 The `rbmi` package [@gowerpage2022rbmi] implements these with
 Bayesian, approximate Bayesian, or conditional-mean imputation. It
 is not installed in the environment that builds this book, so the
-sketch below is display-only. Argument names follow the package
-documentation and should be checked against the installed version.
+sketch below is display-only and has not been run. It follows the
+four steps of the package's quickstart vignette (`draws()`,
+`impute()`, `analyse()`, `pool()`; read on CRAN in November 2026);
+check the argument names against the installed version.
 
 ```r
 library(rbmi)
+library(dplyr)
+
+# rbmi needs one row per patient and visit, with a missing outcome
+# coded NA; fev_data already has that shape
+dat <- fev_data
+
+# one row per patient with a missing visit: the first missing
+# visit, and the strategy to apply from it
+dat_ice <- dat |>
+  arrange(USUBJID, AVISIT) |>
+  filter(is.na(FEV1)) |>
+  slice_head(n = 1, by = USUBJID) |>
+  transmute(USUBJID, AVISIT, strategy = "JR")
+
 vars <- set_vars(subjid = "USUBJID", visit = "AVISIT",
                  outcome = "FEV1", group = "ARMCD",
                  covariates = c("FEV1_BL", "RACE", "SEX",
@@ -1183,11 +1207,42 @@ draws_obj <- draws(data = dat, data_ice = dat_ice, vars = vars,
                    method = method_condmean(type = "jackknife"))
 imputed <- impute(draws_obj,
                   references = c(PBO = "PBO", TRT = "PBO"))
+ana_obj <- analyse(imputed, ancova,
+                   vars = set_vars(subjid = "USUBJID",
+                                   visit = "AVISIT",
+                                   outcome = "FEV1",
+                                   group = "ARMCD",
+                                   covariates = "FEV1_BL"))
+pool(ana_obj)
 ```
 
-Here `dat_ice` records, per patient, the visit of the intercurrent
+`dat_ice` records, per patient, the visit of the intercurrent
 event and the strategy (`"JR"` for jump to reference) to apply from
-it.
+it. Building it from the first missing visit treats every gap as
+the start of a discontinuation. That is a simplification for
+`fev_data`, whose missing visits are simulated and do not record
+why a visit was missed. Most of its patients with a gap have an
+observed visit after it, which is intermittent missingness, not
+discontinuation. In a real trial, `dat_ice` comes from the
+recorded discontinuation dates, and an intermittent gap is left out
+of it so that it is imputed under MAR. `ancova()` fits a separate
+analysis of covariance at each visit, and `pool()` combines the
+results across the imputed datasets into one estimate per visit.
+
+```{r}
+#| label: miss-rbmi-gaps-guard
+#| include: false
+# 'Most of its patients with a gap have an observed visit after it'.
+local({
+  d <- fev_data[order(fev_data$USUBJID, fev_data$AVISIT), ]
+  gaps <- split(is.na(d$FEV1), d$USUBJID)
+  has_gap <- vapply(gaps, any, logical(1))
+  intermittent <- vapply(gaps, \(m) {
+    any(m) && any(!m[seq(which(m)[1], length(m))])
+  }, logical(1))
+  stopifnot(sum(intermittent) > sum(has_gap) / 2)
+})
+```
 
 ### Delta adjustment and the tipping point
 
@@ -1494,21 +1549,24 @@ covers how.
 
 5. Implement a delta-adjustment sensitivity analysis for a
    multiple-imputation logistic regression with a partly missing
-   covariate. Vary $\delta$ over $(-1, 1)$ in steps of 0.25, plot
+   covariate. Vary $\delta$ over $[-1, 1]$ in steps of 0.25, plot
    the coefficient against $\delta$, and identify the tipping point
-   if any.
+   if any. Here the missing values are in a covariate, not in a
+   trial outcome as in the worked example above: $\delta$ asks how
+   far the imputed covariate values would have to differ from their
+   MAR predictions before the conclusion about the coefficient
+   changes.
 
 ::: {.callout-note collapse='true' title='Solution'}
 ```{r}
-#| label: fig-soln-17-4
+#| label: fig-soln-17-5
 #| fig-cap: "A delta-adjustment sensitivity curve. The coefficient is
 #|   plotted against the shift applied to imputed values; the
 #|   horizontal line marks zero. Where the curve crosses it, if it
 #|   does, is the tipping point."
 #| fig-alt: "Line plot of a logistic-regression coefficient against
-#|   delta from -1 to 1. The curve is nearly flat at first, then
-#|   declines as delta increases, with a dashed horizontal reference
-#|   line at zero."
+#|   delta from -1 to 1, with a dashed horizontal reference line at
+#|   zero."
 #| fig-width: 5.5
 #| fig-height: 3.2
 #| message: false
@@ -1574,9 +1632,14 @@ multiple imputation adapted to the threshold.[^lod] Before choosing
 a missing-data method, establish whether the values are missing or
 merely unobserved below a bound.
 
-[^lod]: The in-house `zzmesoimpute` package provides a common
-    interface across these methods for multiplexed immunoassay data,
-    the setting where the problem is most often met.
+[^lod]: Censored maximum likelihood is available in
+    `survival::survreg()` with a left-censored outcome,
+    `Surv(value, detected, type = "left")`, and regression on order
+    statistics in the `NADA2` package (`ros()`), both on CRAN. The
+    in-house `zzmesoimpute` package (@sec-lab-software) provides a
+    common interface across these methods for multiplexed
+    immunoassay data, the setting where the problem is most often
+    met. Its validation record is in that appendix.
 
 ### Reporting standards
 

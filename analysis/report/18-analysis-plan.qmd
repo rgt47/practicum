@@ -206,11 +206,17 @@ ggplot(forking, aes(choices, false_positive)) +
 Four modest choices, each of which an analyst could defend, take the
 false-positive rate from
 `r sprintf("%.0f%%", 100 * forking$false_positive[1])` to
-`r sprintf("%.0f%%", 100 * forking$false_positive[5])`. A plan
+`r sprintf("%.0f%%", 100 * forking$false_positive[5])`. That is
+well short of the 60% cited above. The two figures do not
+conflict: this simulation's four choices are not the four that
+@simmons2011false combined, and the size of the inflation depends
+on which choices are open to the analyst. Its direction does not.
+A plan
 written before the data are seen fixes the covariates, the model,
 the missing-data strategy, and the multiple-comparison procedure.
-It is the only instrument that distinguishes the two situations
-after the fact. By then the analyst's memory of what they would
+It is the only instrument that distinguishes, after the fact, an
+analysis chosen before the data were seen from one chosen because
+of them. By then the analyst's memory of what they would
 have done is not evidence. The trade-off is real, since
 pre-specification restricts flexibility. However, the flexibility
 it restricts was producing inflated false-positive rates anyway.
@@ -221,15 +227,17 @@ it restricts was producing inflated false-positive rates anyway.
 # The figure's '1,000 simulated trials' and alt text ('starts near
 # 0.05', 'rises steadily with each choice', 'several times higher at
 # four choices') and the Check below ('every one of the 16 analyses';
-# 'rises more slowly than 1 - 0.95^16') depend on this; stop the
-# render if it changes.
+# 'rises more slowly than 1 - 0.95^16') depend on this, as does
+# 'well short of the 60% cited above'; stop the render if it
+# changes.
 guard_fp <- forking$false_positive
 stopifnot(ncol(pvals) == 1000,
           nrow(pvals) == 16,
           abs(guard_fp[1] - 0.05) < 0.01,
           all(diff(guard_fp) > 0),
           guard_fp[5] >= 3 * guard_fp[1],
-          guard_fp[5] < 1 - 0.95^16)
+          guard_fp[5] < 1 - 0.95^16,
+          guard_fp[5] < 0.5)
 ```
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -474,12 +482,18 @@ gives the table matching study design to guideline.
 ### Specific enough to constrain
 
 A SAP that says 'we will fit a regression model' has specified
-nothing. One that says 'multivariable logistic regression of 30-day
-readmission or death on randomized arm (home health vs. usual care),
-adjusted for age (continuous), sex, ejection fraction (continuous),
-and discharge medication count (continuous), with a 5% Type I error
-rate, two-sided' has constrained the researcher degrees of freedom
-that matter. Aim for the second.
+nothing. One that says 'logistic regression of 30-day readmission
+or death on randomized arm (home health vs. usual care), adjusted
+for age (continuous), sex, ejection fraction (continuous), and
+discharge medication count (continuous); the estimate is the
+marginal risk difference (usual care minus home health), obtained
+by standardization over all randomized patients, with a 95%
+bootstrap confidence interval and a two-sided 5% Type I error rate'
+has constrained the researcher degrees of freedom that matter. Aim
+for the second. Naming the model is not enough: the arm
+coefficient of a logistic model is a conditional odds ratio, and
+the sentence must also say how the model becomes the population
+summary the estimand names (@tbl-estimand-attributes).
 
 Where you do not know whether an assumption will hold, pre-specify a
 method that remains valid either way rather than a test that chooses
@@ -574,8 +588,8 @@ zz_note <- if (has_zzpower) {
 }
 ```
 
-The in-house `zzpower` package is one further option, and an
-optional one. It is installed from GitHub rather than the Comprehensive R Archive
+`zzpower`, a package written in this book's author's lab, is one
+further option, and an optional one. It is installed from GitHub rather than the Comprehensive R Archive
 Network (CRAN) and has
 not been through an external review (@sec-lab-software). The chunk
 below runs only where `zzpower` is installed
@@ -704,16 +718,31 @@ rho <- 0.02    # intracluster correlation
 
 deff <- 1 + (m - 1) * rho
 
-total <- 2 * per_arm                 # both arms
+# randomization is 1:1 by practice, so count clusters per arm
+clusters_per_arm <- ceiling(per_arm * deff / m)
 
-data.frame(
-  effect       = names(per_arm),
-  n_total      = ceiling(total),
-  deff         = round(deff, 2),
-  n_cluster    = ceiling(total * deff),
-  clusters     = ceiling(ceiling(total * deff) / m),
-  row.names    = NULL
+cluster_plan <- data.frame(
+  effect           = names(per_arm),
+  n_per_arm        = ceiling(per_arm),
+  deff             = round(deff, 2),
+  n_cluster_arm    = ceiling(per_arm * deff),
+  clusters_per_arm = clusters_per_arm,
+  clusters_total   = 2 * clusters_per_arm,
+  row.names        = NULL
 )
+cluster_plan
+```
+
+```{r}
+#| label: soln-18-1b-guard
+#| include: false
+# The paragraph below says the medium- and large-effect rows have
+# too few practices per arm for the design-effect formula, and that
+# the large-effect row is not a feasible cluster trial; stop the
+# render if the counts change.
+stopifnot(clusters_per_arm[["large"]] <= 2,
+          clusters_per_arm[["medium"]] < 10,
+          clusters_per_arm[["small"]] >= 20)
 ```
 
 An intracluster correlation of 0.02 sounds negligible, but it is
@@ -727,9 +756,22 @@ progressively less benefit.
 Two things belong in the SAP alongside this table. First, the
 value of $\rho$ is an assumption, not a measurement. It should be
 attributed to a source and given a sensitivity range. Second, the
-number that gets recruited is `clusters`, rounded up, so the
-realized sample is generally larger than `n_cluster`. Quoting the
-latter as the target understates what the trial must enroll.
+number that gets recruited is `clusters_per_arm` in each arm,
+rounded up, so the realized sample is generally larger than
+`n_cluster_arm`. Quoting the latter as the target understates what
+the trial must enroll.
+
+The design effect also rests on a normal approximation that needs
+many clusters, and the bottom rows do not have them. With
+`r clusters_per_arm[["medium"]]` practices per arm for the medium
+effect, and `r clusters_per_arm[["large"]]` for the large one,
+mixed models and generalized estimating equations without a
+small-sample correction inflate the Type I error rate
+[@leyrat2018small]. A design with so few clusters must plan a
+cluster-level analysis or a degrees-of-freedom correction, and
+size the trial for it, which takes more practices than the table
+shows. Two practices per arm is not a feasible cluster trial
+under any analysis.
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -774,9 +816,10 @@ determines what the result can claim:
 
 In the paper, the label goes in the methods section:
 
-> The primary analysis was a multivariable logistic regression of
-> 30-day readmission or death on randomized arm, pre-specified in
-> the analysis plan (Supplementary Material, version 1.0). Subgroup
+> The primary estimate was a covariate-adjusted marginal risk
+> difference in 30-day readmission or death, obtained by
+> standardization from a logistic regression on randomized arm and
+> pre-specified in the analysis plan (Supplementary Material, version 1.0). Subgroup
 > analyses by age were exploratory and are reported as
 > hypothesis-generating.
 
@@ -832,7 +875,8 @@ primary outcome is the finding that matters most.
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
-**Question.** You pre-specified a primary logistic regression.
+**Question.** You pre-specified a primary covariate-adjusted
+analysis.
 Reviewers ask for a subgroup analysis by age. You run it and find a
 significant interaction. How should this appear in the paper?
 
@@ -888,7 +932,7 @@ The SAP lives in the project's Git repository:
 project/
 ├── SAP/
 │   ├── sap-v1.0.qmd       # current SAP
-│   ├── sap-v1.0.pdf       # rendered version submitted to ClinicalTrials.gov
+│   ├── sap-v1.0.pdf       # rendered copy, deposited in a dated archive
 │   └── amendments/
 │       ├── amendment-1.qmd
 │       └── amendment-2.qmd
@@ -924,10 +968,17 @@ git tag -a sap-v1.1-amendment-1 \
 
 Amendments must be made before the first analysis of outcomes by
 arm to retain confirmatory status. Amendments made after it are
-exploratory by definition. For trials, deposit the
-locked SAP at the trial registry (ClinicalTrials.gov, ANZCTR,
-ISRCTN) at the time of registration. The deposited copy is the
-authoritative pre-specification.
+exploratory by definition.
+
+For trials, the registry entry fixes the primary and secondary
+outcome measures at registration. On ClinicalTrials.gov the
+protocol and SAP themselves are required only as part of the
+results, after the trial (42 CFR 11.48(a)(5)), so that upload does
+not date the SAP. To date the SAP before the first by-arm analysis, deposit it
+with a time-stamped archive (a registration on the Open Science
+Framework or a Zenodo deposit),
+or publish it as a SAP article in a journal such as *Trials*, and
+cite that record in the registry entry.
 
 ### Exercises
 
@@ -952,7 +1003,7 @@ The second dates every change to the SAP. The third shows exactly
 what the amendment changed. Locally these prove *what* and *in what
 order*, but not *when*. A determined author could have created both
 tags yesterday. Pushing the tags, and depositing the SAP with a
-registry, is what supplies credible dates (see the Check below).
+time-stamped archive, is what supplies credible dates (see the Check below).
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -969,12 +1020,14 @@ your laptop proves *what*, not *when*.
 
 What supplies the timing is publication to somewhere you do not
 control. Pushing the tag to a remote creates a record on a server
-with its own timestamps and log. The registry deposit is stronger
-still, since ClinicalTrials.gov records a submission date you cannot
-edit. Stronger again is an archive that freezes a copy of the
-content under its own dated record. Examples are a Zenodo deposit
-with its digital object identifier (DOI) and a registration on the
-Open Science Framework (OSF). The tag makes the pre-specification
+with its own timestamps and log. Stronger is an archive that
+freezes a copy of the content under its own dated record. Examples
+are a Zenodo deposit with its digital object identifier (DOI) and
+a registration on the Open Science Framework (OSF). A trial
+registry dates the outcome measures you register, but on
+ClinicalTrials.gov the SAP itself is required only with the
+results, so the required upload dates nothing about the plan. The
+tag makes the pre-specification
 *findable and unambiguous*; an external record makes it
 *credible*. A SAP tagged but never pushed provides organization
 without evidence. This is the same
@@ -1000,18 +1053,21 @@ sample, and the planned analysis, and it is then locked. The
 registry will show, to anyone who asks, exactly what was written and
 when. No editor or reviewer evaluates it, and registering a plan
 creates no obligation to publish the results. This is the same
-function @sec-analysis-plan-tagging gives a pushed Git tag deposited
-with a trial registry. Here it is generalized to any study,
+function @sec-analysis-plan-tagging gives a pushed Git tag and a
+dated archive copy of the SAP. Here it is generalized to any study,
 including the observational and non-clinical work to which this
 book's methods apply outside a trial [@nosek2018preregistration].
 The difference is where the timestamp comes from. A tag pushed to
 your own remote proves order and content to anyone who can read
 your repository. An OSF registration proves the same thing to a
 reader who has never heard of your repository, with no git
-literacy required. For a clinical trial, the registry deposit
-required by law (ClinicalTrials.gov and the like) already does
-this. For other designs, OSF is the equivalent, and it costs
-nothing to use it alongside, or instead of, a private tag.
+literacy required. For a clinical trial, the registration
+required by law (ClinicalTrials.gov and the like) does this for
+the outcome measures but not for the SAP, which is required only
+with the results; an OSF registration or a Zenodo deposit dates the SAP
+itself. For other designs, OSF is the equivalent of the trial
+registry as well, and it costs nothing to use it alongside, or
+instead of, a private tag.
 
 ### Registered reports
 
@@ -1083,18 +1139,19 @@ was ever formally registered.
 | Preprint | A finished manuscript | Before or alongside peer review | No one; a DOI and a disclaimer, not a review |
 
 : Four practices that are often confused. A trial's SAP, tagged and
-deposited with its registry, already satisfies the strongest of
-these for its analysis; the others extend the same idea to
+deposited with a dated archive before the first by-arm analysis,
+already satisfies the strongest of these for its analysis; the others extend the same idea to
 disciplines and designs with no registry requirement, or add peer
 review before the data exist, or address dissemination speed rather
 than pre-specification at all. {#tbl-prereg-compare}
 
 For the kind of analysis this chapter teaches, the practical step
 is small. Write the SAP exactly as detailed as @tbl-sap-sections
-asks, tag it, and push the tag. Where no trial registry applies,
-also register it on OSF. That one extra step converts a private,
-reconstructible timeline into one a stranger can verify without
-trusting your repository. It costs perhaps twenty minutes.
+asks, tag it, and push the tag. Then register it on OSF or
+deposit it on Zenodo, for a trial as for any other design, since
+a trial registry does not date the SAP. That one extra step
+converts a private, reconstructible timeline into one a stranger
+can verify without trusting your repository. It costs perhaps twenty minutes.
 
 ::: {.callout-note collapse='true' title='Check'}
 **Question.** A colleague preprints a paper on medRxiv the week
@@ -1511,7 +1568,8 @@ is the summary the estimand names.
 
 The SAP is not the only plan written before the data exist. The
 Data Management and Sharing Plan (DMSP) is due with the grant
-application, two years before the first dataset exists, and NIH
+application, often long before the first dataset exists (for
+HF-HOME, two years), and NIH
 program staff approve it as a term of the award. The other federal
 requirements (@sec-federal) arrive at the end of a project, when
 almost everything they ask for exists: a compendium

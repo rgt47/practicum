@@ -376,8 +376,8 @@ hierarchy of claims:
 
 | Design | What you may say |
 |---|---|
-| Randomized, adequately powered, pre-specified | 'X reduced Y by $\delta$' |
-| Observational, well adjusted, no unmeasured confounding assumed | 'X was associated with lower Y; the association is consistent with a causal effect but the design cannot establish one' |
+| Randomized, analyzed as pre-specified | 'X reduced Y by $\delta$ (95% CI ...) in the trial population'; if the interval is wide, 'the trial cannot distinguish a reduction of ... from no effect' |
+| Observational, causal question stated, assumptions explicit | 'Under the stated assumptions (no unmeasured confounding by ..., positivity, a correct model), X reduced Y by $\delta$', naming the assumption most likely to fail and how a violation would move the estimate |
 | Observational, self-selected sample, self-reported exposure | 'Among volunteers who reported X, Y was lower. Volunteers who exercise differ from those who do not in ways we did not measure.' |
 
 : The verb the design licenses. {#tbl-ethics-verbs}
@@ -473,29 +473,45 @@ A [**directed acyclic graph**](F-glossary.qmd#gloss-dag) (DAG)
 draws the assumed causal structure. Nodes are variables, and
 arrows are direct causal effects. The adjustment set a design
 needs can be read off the graph [@greenland1999causal].
-@fig-ethics-dag draws the exercise example. Adjusting for age
-and smoking closes two backdoor paths. The path through
+@fig-ethics-dag draws the exercise example. Adjusting for age,
+sex, and smoking closes three backdoor paths. The path through
 health-seeking behavior, which no one measured, stays open. That
 is the third row of @tbl-ethics-verbs in a picture.
+
+The graph also shows a second error in the example. The cohort
+adjusted for body-mass index, but exercise lowers adiposity,
+which affects cancer risk, so body-mass index lies on a path
+from exercise to cancer. Adjusting for it blocks part of the
+effect the question asks about and estimates something closer to
+a direct effect. For the total effect of exercise, leave it out
+of the adjustment set, or report both analyses and say which
+question each answers.
 
 ```{mermaid}
 %%| echo: false
 %%| label: fig-ethics-dag
-%%| fig-alt: "Directed acyclic graph with five nodes. Exercise has an
-%%|   arrow to cancer. Age, smoking, and health-seeking behavior
-%%|   each have arrows to both exercise and cancer. Age and smoking
-%%|   are marked as adjusted; health-seeking behavior is marked as
-%%|   unmeasured."
+%%| fig-alt: "Directed acyclic graph with seven nodes. Exercise has
+%%|   an arrow to cancer and an arrow to body-mass index, which has
+%%|   an arrow to cancer. Age, sex, smoking, and health-seeking
+%%|   behavior each have arrows to both exercise and cancer. Age,
+%%|   sex, and smoking are marked as adjusted; health-seeking
+%%|   behavior is marked as unmeasured; body-mass index is marked
+%%|   as a mediator that was adjusted for."
 %%| fig-cap: "A DAG for the exercise and cancer cohort. Adjustment
-%%|   closes the backdoor paths through age and smoking; the path
-%%|   through unmeasured health-seeking behavior remains open, so
-%%|   the adjusted association is not the causal effect."
+%%|   closes the backdoor paths through age, sex, and smoking; the
+%%|   path through unmeasured health-seeking behavior remains open.
+%%|   Body-mass index is a mediator, so adjusting for it removes
+%%|   part of the effect of exercise."
 flowchart LR
   A["Age<br/><i>adjusted</i>"] --> E["Exercise"]
+  X["Sex<br/><i>adjusted</i>"] --> E
   S["Smoking<br/><i>adjusted</i>"] --> E
   H["Health-seeking behavior<br/><i>unmeasured</i>"] --> E
   E --> C["Cancer"]
+  E --> B["Body-mass index<br/><i>a mediator, adjusted</i>"]
+  B --> C
   A --> C
+  X --> C
   S --> C
   H --> C
 ```
@@ -656,11 +672,10 @@ cartogram or population-weighted encoding.
 be made to cross, converge, or diverge at the analyst's choice,
 because the relative scaling is arbitrary. Avoid dual axes. To
 compare two series, index them to a common baseline or use two
-panels. A language model asked to critique a described figure
-identifies a truncated baseline reliably. It is weaker on area
-encodings and denominators, which require knowing what the
-quantity means. Render the figure both ways, as above, and
-compare.
+panels. If you ask a language model to critique a figure, give it
+the axis limits, the encoding, and the denominator explicitly,
+and check its answer by rendering the figure both ways, as
+above.
 
 ### Exercises
 
@@ -1037,7 +1052,7 @@ The necessary practices are cheap, and
 | Report who is in the sample beside who the result is for | Table 1 by demographic group; name the populations to which the estimate does and does not transport | 'Our cohort was 91% White and privately insured; generalization to other populations is unestablished.' |
 | Pre-specify the subgroups you are powered to examine | Label the rest exploratory (@sec-analysis-plan) | A subgroup you were not powered for yields an imprecise estimate, not an absence of effect |
 | Ask what a decision variable is a proxy for | Before a predictor enters a model that acts on people, check whether it encodes a protected characteristic and whether errors are borne equally | Spending as a proxy for need |
-| Make the artifact readable by every reader | Color-blind-safe palettes, verified before publication (@sec-graphics) | Red versus green is illegible to roughly 8% of men |
+| Make the artifact readable by every reader | Color-blind-safe palettes, verified before publication (@sec-graphics) | Red versus green is hard to distinguish for about 1 in 12 men of Northern European ancestry, and fewer in other populations |
 
 : Representation checks, from sample to artifact. A result that
 reaches only some of its readers, or speaks for only some of its

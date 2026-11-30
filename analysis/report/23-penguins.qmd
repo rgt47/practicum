@@ -118,8 +118,8 @@ the same table for the HF-HOME study.
 | Scaffold | Create the compendium: layout, lockfile, container | @sec-rrtools, @sec-renv, @sec-docker, @sec-zzcollab | The pillar audit of @sec-zzcollab-audit passes |
 | Clean | Map the missingness; drop only rows the model needs | @sec-wrangling, @sec-missing | The analytic `n` is computed and explained |
 | Describe | Table 1 by the design variable | @sec-wrangling, @sec-missing | Missing values appear as a row, not silently |
-| Visualize | Scatter plot by species, faceted by island | @sec-graphics | The plot motivates the model |
-| Fit | Linear model of mass on flipper length and species | @sec-analysis-plan | The model was chosen before the coefficients were seen |
+| Visualize | Scatter plot by species, faceted by island | @sec-graphics | The plot describes the data; if it chose the model, the analysis is labeled exploratory |
+| Fit | Linear model of mass on flipper length and species | @sec-analysis-plan | The model and the comparisons to report are written down before the fit (here the scatter plot chose them, so the analysis is exploratory) |
 | Diagnose | Standard plots, then residuals against omitted variables | @sec-graphics | Every pattern is explained or reported |
 | Report | Methods and results with computed numbers | @sec-quarto | No number in the prose is typed |
 | Test | Assertions on the data and the model's statistics | @sec-testing | The suite fails when a planted bug is introduced |
@@ -163,9 +163,28 @@ is paid on the first project where they matter.
 ### Scaffolding the compendium
 
 Assemble the compendium by hand as @sec-zzcollab-assemble does, or
-automate it. One way to automate it is the in-house `zzcollab`
-framework (@sec-zzcollab-optional), shown here (display-only,
-because it creates a project and builds an image):
+automate it. By hand, the layout and the lockfile come from two
+packages (display-only, because these commands create a project
+and build an image):
+
+```r
+rrtools::use_compendium("penguins")
+rrtools::use_analysis()
+renv::init()
+```
+
+Copy the canonical Dockerfile of @sec-docker-canonical, with its
+`.dockerignore`, to the project root. Then build the image and
+start R inside it:
+
+```bash
+docker build --platform linux/amd64 -t penguins .
+docker run --rm -it --platform linux/amd64 penguins R
+```
+
+One way to automate the same steps is the in-house `zzcollab`
+framework (@sec-zzcollab-optional), written by this book's
+authors:
 
 ```bash
 mkdir penguins-analysis
@@ -208,6 +227,8 @@ agree.
 library(palmerpenguins)
 library(naniar)
 
+# R 4.5 and later also ship a base `penguins` with other names
+penguins <- palmerpenguins::penguins
 vis_miss(penguins)
 ```
 
@@ -241,6 +262,14 @@ Missingness is mostly in `sex`
 `r round(100 * mean(is.na(penguins$sex)), 1)`%). Two rows are
 missing all four morphology measurements, plausibly because of a
 lost data sheet for each bird.
+
+The first chunk names the package, `palmerpenguins::penguins`, for
+a reason. R 4.5.0 added a `penguins` dataset to base R's
+`datasets` package, with shorter column names (`flipper_len`,
+`body_mass`). In a session where `library(palmerpenguins)` has
+not run, an unqualified `penguins` finds the base version, and the
+first reference to `body_mass_g` fails with an error about a
+column that does not exist.
 
 ::: {.callout-important title='LLM prompt'}
 Ask a model to lay out the options for the missing `sex` values,
@@ -416,7 +445,7 @@ reporting the count, which breaks the rule just stated. Use
 #| label: fig-penguins-scatter
 #| fig-cap: "Body mass against flipper length, colored by species and
 #|   faceted by island. Three clear clusters emerge, and the
-#|   within-cluster association motivates the model that follows."
+#|   within-cluster association suggests the model that follows."
 #| fig-alt: "Scatter plot of body mass against flipper length,
 #|   points colored by species and split into one panel per island.
 #|   Three separated clusters are visible, with Gentoo heaviest and
@@ -477,6 +506,14 @@ distinguished by bill length instead. The structure suggests the
 model: species as a categorical predictor and flipper length as a
 continuous one.
 
+A model chosen from a plot of the same data is an exploratory
+choice, and this case study is exploratory. In a confirmatory
+analysis the model, the comparison to report, and the sensitivity
+analyses are written down and tagged before the outcome is seen
+(@sec-analysis-plan), as the capstone requires. Here the report
+says instead that the plot chose the model, which is the honest
+substitute when no plan preceded the data.
+
 ### Exercises
 
 1. Write a second Table 1 stratifying by year (2007, 2008, 2009)
@@ -515,7 +552,7 @@ flip_span_species  <- round(span_of("flipper_length_mm", "species"))
 ```{r}
 #| label: soln-23-2-guard
 #| include: false
-# 'The between-year differences are real but several times smaller,
+# 'The between-year differences are several times smaller,
 # about an order of magnitude smaller for mass' (species span over
 # three times the year span for both variables, and between 7 and
 # 15 times for mass), and 'Each species was sampled in every year in
@@ -542,7 +579,7 @@ Across species it spans about
 `r format(mass_span_species, big.mark = ",")` g. Mean flipper
 length moves `r flip_span_year` mm by year against
 `r flip_span_species` mm by species. The between-year differences
-are real but several times smaller, and for mass about an order of
+are several times smaller, and for mass about an order of
 magnitude smaller. A Table 1 stratified
 by year would present them to the reader as though they were the
 structure of the data.
@@ -764,6 +801,9 @@ ggplot(penguins_resid, aes(sex, resid, color = sex)) +
 #| echo: false
 sex_gap <- round(diff(tapply(penguins_resid$resid,
                              penguins_resid$sex, mean)), -1)
+fit_sex <- lm(body_mass_g ~ flipper_length_mm + species + sex,
+              data = penguins_clean)
+sex_coef <- round(coef(fit_sex)[["sexmale"]], -1)
 ```
 
 ```{r}
@@ -782,10 +822,23 @@ stopifnot(sex_gap > 0,
           gap_by_species[["Chinstrap"]] <
             0.25 * min(gap_by_species[c("Adelie", "Gentoo")]),
           shapiro.test(residuals(fit))$p.value > 0.05)
+# the residual gap 'understates' the adjusted difference because
+# males have longer flippers on average
+local({
+  flipper <- tapply(penguins_resid$flipper_length_mm,
+                    penguins_resid$sex, mean)
+  stopifnot(sex_coef > sex_gap,
+            flipper[["male"]] > flipper[["female"]])
+})
 ```
 
-Males sit on average `r sex_gap` g above females at the same
-flipper length and species. The gap is large in Adelies and
+The males' residuals average `r sex_gap` g above the females'.
+That gap pools the three species, and it understates the
+difference between the sexes at the same flipper length and
+species. Males also have longer flippers, so the flipper term has
+already absorbed part of the difference. A model that adds `sex`
+estimates the adjusted difference directly, `r sex_coef` g. The
+residual gap is large in Adelies and
 Gentoos and small in Chinstraps, which is itself a finding a
 report should mention. The four standard plots gave no hint of
 it. The residuals' overall distribution is a symmetric mixture of
@@ -868,7 +921,9 @@ size, which is not measured.
 %%|   no arrow from flipper length to body mass."
 %%| fig-cap: "A plausible causal graph for the penguin measurements.
 %%|   Flipper length and body mass share causes, one of them
-%%|   unmeasured; no arrow runs from one to the other."
+%%|   unmeasured. The graph omits an arrow from flipper length to
+%%|   body mass because no intervention on flipper length alone is
+%%|   defined, not because the effect is known to be zero."
 flowchart TD
   SP["Species"] --> FL["Flipper length"]
   SP --> BM["Body mass"]
@@ -882,9 +937,13 @@ A causal question needs a hypothetical experiment that would
 answer it, the
 [**target trial**](F-glossary.qmd#gloss-target-trial)
 [@hernan2016target]. The target trial specifies who would be
-enrolled, what would be assigned, and what would be measured. No
-such trial exists for 'assign a penguin a longer flipper'. The
-question is therefore descriptive, and the honest verbs are 'is
+enrolled, what would be assigned, and what would be measured.
+Target trials are hypothetical, so the obstacle is not that no
+one has run one. No target trial can be written for this
+question, because there is no well-defined intervention that
+assigns a penguin a longer flipper while holding the rest of the
+bird fixed. The question is therefore descriptive, and the honest
+verbs are 'is
 associated with' and 'predicts'. The opposite error matters as
 much. Sometimes a study's goal *is* causal, as in an observational
 comparison of two treatments. Calling the estimate an association
@@ -913,13 +972,30 @@ anova(main, inter)
 AIC(main, inter)
 ```
 
+```{r}
+#| label: soln-23-1-guard
+#| include: false
+# 'here they happen to agree': both favor the interaction model (F
+# test p < 0.05 and a lower AIC); the implicit alpha is about 0.14
+inter_p <- anova(main, inter)[2, "Pr(>F)"]
+stopifnot(inter_p < 0.05, AIC(inter) < AIC(main),
+          abs(pchisq(4, 2, lower.tail = FALSE) - 0.135) < 0.001)
+```
+
 The interaction asks whether the mass-per-millimeter slope differs
 by species. It does not ask whether the species differ in mass.
-The `anova()` F-test and the AIC comparison answer the same
-question two ways, and they should agree. Where they disagree, the
-difference is small enough that the choice is not doing any work.
-Report the comparison you pre-specified, not the one that came out
-better.
+The `anova()` F-test and the AIC comparison ask different
+questions. The F-test asks whether the two extra slopes are
+distinguishable from zero at your alpha. AIC asks whether they
+improve expected out-of-sample fit enough to pay for two
+parameters. For two added parameters AIC prefers the larger model
+when the likelihood-ratio statistic exceeds 4, an implicit alpha
+of about `r round(pchisq(4, 2, lower.tail = FALSE), 2)`. The two
+can therefore disagree, and here they happen to agree
+(F-test *p* = `r format(signif(inter_p, 2), scientific = FALSE)`,
+AIC lower by `r round(aic_drop, 1)` for the interaction model).
+State which comparison you report, and why, before you see
+either.
 :::
 
 3. Fit a multinomial regression of `species` on the four
@@ -1102,11 +1178,18 @@ pattern, a Quarto document whose every number is computed, is the
 worked example of @sec-quarto-worked. The compendium layout that
 holds it is in @sec-zzcollab-assemble. Rendering inside the
 container (display-only) reproduces the paper from raw data to
-typeset output:
+typeset output. The canonical image's default command renders
+`analysis/paper/paper.qmd` (@sec-rrtools-build):
 
 ```bash
-make docker-render REPORT=analysis/paper/paper.qmd
+docker build --platform linux/amd64 -t penguins .
+docker run --rm --platform linux/amd64 \
+  -v "$(pwd)/analysis/paper:/work/analysis/paper" penguins
 ```
+
+In a `zzcollab` project the equivalent is
+`make docker-render-qmd FILE=analysis/paper/paper.qmd`
+(@tbl-zzcollab-make).
 
 ::: {.callout-important title='LLM prompt'}
 Ask for a draft results paragraph, and treat it as a draft.
@@ -1218,19 +1301,23 @@ The Zenodo integration is enabled for the repository once, in the
 Zenodo account settings. With it enabled, publishing a GitHub
 release from the tag archives the repository at that commit and
 mints a DOI. The deposit is the repository at the tagged commit.
-Its README answers four questions:
+Its README answers five questions:
 
 | README section | Content |
 |---|---|
 | What | One paragraph on the question and the dataset |
-| How to reproduce | `make docker-build`, then `make docker-render REPORT=analysis/paper/paper.qmd` |
+| How to reproduce | `docker build`, then `docker run`, as in the paper section above; with `zzcollab`, `make docker-build`, then `make docker-render-qmd FILE=analysis/paper/paper.qmd` |
 | Where the data are | In the `palmerpenguins` package, at the version in `renv.lock` |
-| How to cite | The DOI and the authors |
+| License | MIT for the code (`LICENSE` at the root); CC BY 4.0 for the paper's text and figures (@sec-federal) |
+| How to cite | `CITATION.cff` with the DOI and the authors |
 
-: The four questions a deposit README answers.
+: The five questions a deposit README answers.
 {#tbl-penguins-readme}
 
-A reader given the DOI can rebuild the paper in two commands.
+A reader given the DOI can rebuild the paper in two commands,
+provided the base image and the package versions that `renv.lock`
+records can still be downloaded. If they may not be, archive the
+built image with the deposit (`docker save`, @sec-docker).
 
 ::: {.callout-tip title='Verification'}
 Resolve the DOI in a browser. Confirm that it reaches the archived
@@ -1277,14 +1364,14 @@ version, which is what a paper's citation needs.
 
 | Step | Command | Check |
 |---|---|---|
-| Scaffold | `zzc tidyverse`, or the layout of @sec-zzcollab-assemble | Pillar audit passes |
+| Scaffold | The layout of @sec-zzcollab-assemble, or `zzc tidyverse` (the authors' `zzcollab`, optional) | Pillar audit passes |
 | Map missingness | `naniar::vis_miss(df)` | Pattern explained |
 | Drop for the model | `tidyr::drop_na(df, y, x)` | `nrow()` matches the methods |
 | Table 1 | `gtsummary::tbl_summary(df, by = group)` | Missing shown as a row |
 | Fit | `lm(y ~ x + group, data = df)` | Reference level stated |
 | Diagnose | `plot(fit)`; residuals against omitted variables | Each pattern named |
 | Test | `tinytest::run_test_dir("inst/tinytest")` | A planted bug fails |
-| Render | `make docker-render REPORT=analysis/paper/paper.qmd` | Numbers change when data change |
+| Render | `docker build`, then `docker run` (@sec-rrtools-build); with `zzcollab`, `make docker-render-qmd FILE=...` | Numbers change when data change |
 | Tag | `git tag -a v1.0 -m "..."` | `git show v1.0` |
 | Deposit | GitHub release with Zenodo enabled | DOI resolves |
 
@@ -1317,12 +1404,19 @@ stopifnot(names(which.max(colSums(is.na(penguins)))) == "sex")
    plausibly does not depend on the outcome given the covariates,
    as the chapter argues is the case here. That is the condition.
    It is not MCAR (missing completely at random), and it is not a
-   percentage threshold. Multiple imputation is preferable when
-   missingness may depend on the outcome or when the dropped rows
-   carry precision worth recovering.
+   percentage threshold. Multiple imputation, with the outcome in
+   the imputation model, is preferable when a covariate's
+   missingness may depend on the observed outcome, or when the
+   dropped rows carry precision worth recovering. If the outcome's
+   missingness depends on the unobserved outcome itself, as in the
+   unweighed heaviest birds of the Check in @sec-penguins-clean,
+   neither complete
+   case nor standard imputation is unbiased; a sensitivity
+   analysis is needed (@sec-missing).
 2. A research compendium (@sec-zzcollab): the Five Pillars,
    assembled by hand from the `rrtools` layout, `renv`, and the
-   canonical Dockerfile, or automated, for example with
+   canonical Dockerfile, or automated, for example with the
+   authors' `zzcollab`:
    `mkdir penguins && cd penguins && zzc tidyverse`. The analysis
    code goes in `analysis/scripts/`, the manuscript in
    `analysis/paper/`, and the tests in `inst/tinytest/`.

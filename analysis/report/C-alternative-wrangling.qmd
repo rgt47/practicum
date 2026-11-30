@@ -5,12 +5,11 @@
 
 The practicum teaches the tidyverse as its default wrangling
 stack, because that is the idiom most biostatistics students
-and collaborators read and write in 2026. However, a
+and collaborators read and write. However, a
 meaningful fraction of R code in the wild uses different
 tools. These are base R (always), `data.table` (industry,
 performance-critical code, several CRAN packages internally),
-`arrow` (Parquet and Python interop), and, more recently,
-`polars` for R.
+`arrow` (Parquet and Python interop), and `polars` for R.
 
 The goal here is reading-level fluency. A finishing
 biostatistics student should be able to open an R script
@@ -27,12 +26,13 @@ investment that this appendix does not attempt.
 | tidyverse    | readable pipelines; coherent ecosystem      | most applied biostatistics, this book       |
 | `data.table` | fastest; memory-efficient; terse            | large data, production pipelines, pharma    |
 | `arrow`      | lazy; Parquet; Python interop               | columnar data, cross-language projects      |
-| `polars`     | fast, Python-inspired; young                | experimental as of early 2026               |
+| `polars`     | fast, Python-inspired; young                | see the `polars` section                    |
 
 ## base R wrangling
 
-Before the tidyverse stabilized in 2016, essentially all R
-data manipulation was base R. It is still the common
+Before the tidyverse, most R data manipulation was base R,
+with `plyr` and `data.table` as the main alternatives. Base R
+is still the common
 language of package development. A student who cannot read
 it is cut off from most of CRAN.
 
@@ -71,8 +71,9 @@ precedence surprises, and you can always fall back to
 `data.table` [@barrett2026datatable] is the
 high-performance alternative. Its syntax is a compressed
 `DT[i, j, by]` form that takes roughly a week to become
-fluent in. In return, it is much faster than base R or dplyr
-on any dataset above a few million rows. It is common in
+fluent in. In return, it is often much faster than base R or
+`dplyr` on large data, especially for grouped operations and
+joins; measure on your own data before choosing it for speed. It is common in
 industry code and inside a number of CRAN packages. The pharmaverse is not among
 them: `admiral` and its companions are built on `dplyr`,
 `tidyr`, and `purrr`, so `data.table` fluency is not a
@@ -111,9 +112,11 @@ Four features of this syntax need explanation. First, the
 `:=` operator assigns *by reference*. That is, it modifies
 the `data.table` in place rather than returning a copy. This
 is what lets `data.table` avoid the copy-on-modify cost that
-both `dplyr` and base R pay on every mutation. On a
-million-row cohort this is the difference between an
-instantaneous update and a multi-second one. Second,
+both `dplyr` and base R pay on every mutation. R 3.1.0 already
+reduced the copying done when a column is replaced (its NEWS
+file gives `Z$a <- a0` as the example), so the saving matters most inside loops over many
+groups or columns. Measure with `bench::mark()` before
+choosing a paradigm for speed. Second,
 `keyby` behaves like `by` but also sorts the result by the
 grouping variable and sets it as a key. This speeds
 subsequent joins on that key. Third, the `.SD` idiom
@@ -152,8 +155,8 @@ against an Arrow `Dataset` object. The object plans the
 computation as a directed acyclic graph and executes it only
 when you call `collect()`. This makes it possible to run
 `dplyr`-style pipelines over datasets that do not fit in
-memory. It also reads Parquet files, for large data, faster
-than a native `data.frame` can.
+memory. Parquet, its native file format, is columnar and
+compressed, so reading a few columns of a large file is fast.
 
 ```{r}
 #| label: alt-arrow
@@ -193,16 +196,20 @@ the overhead exceeds the benefit.
 ## `polars` for R
 
 `polars` is a Rust-based data-frame library, originally
-Python-first, with a younger R binding. As of early 2026
-the R binding is usable but not mature enough to recommend
-as a default. It is worth tracking, because it combines
-`data.table`-level speed with a syntax that is closer to
-dplyr.
+Python-first, with a younger R binding. As of November 2026 the
+R package is not on CRAN, which archived it in 2023; it is
+installed from R-universe
+(`install.packages('polars', repos = 'https://rpolars.r-universe.dev')`),
+and its interface has changed between major versions. That is
+why it is not this book's recommendation for a default. It is
+worth tracking, because it combines `data.table`-level speed with
+a syntax that is closer to `dplyr`. The snippet below ran with
+`polars` 2.1.0.9000 on 2026-11-29; it is display-only because the
+package is not in the book's locked environment:
 
 ```r
-# Illustrative; API may change
 library(polars)
-df <- pl$DataFrame(mtcars)
+df <- as_polars_df(mtcars)
 df$filter(pl$col('mpg') > 20)$select('mpg', 'hp')
 ```
 
@@ -226,7 +233,8 @@ For now, prefer `data.table` if you need speed or
   underlying layout shows through.
 - **`arrow`**, when data is columnar, large, or
   cross-language.
-- **`polars`**, not yet, in R, as of early 2026.
+- **`polars`**, not yet as a default in R; see the `polars`
+  section.
 
 ## Exercises
 
@@ -240,7 +248,8 @@ times depend on the machine.
    with `arrow` against a Parquet file. Time all three on
    a 1-million-row version of the data.
 2. Find an installed package that imports `data.table`
-   (`tools::dependsOnPkgs('data.table')` lists them) and
+   (`tools::dependsOnPkgs('data.table', recursive = FALSE)`
+   lists them; the default also lists indirect dependents) and
    read the source of one of its functions. Identify the
    `data.table` idioms used (`:=`, `.SD`, `keyby`). Write
    a one-paragraph summary of what the function does in

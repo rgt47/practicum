@@ -85,6 +85,10 @@ check at the terminal. The code uses:
 library(tidyverse)
 ```
 
+It also calls `withr` with `::`, so `withr` must be installed but
+need not be attached. `skimr` is recommended in the text but not
+run.
+
 **You'll be able to.**
 
 - Read a delimited file with a full column specification, and
@@ -113,8 +117,8 @@ answers are in @sec-quiz-answers-12b.
    spreadsheet and sends it back. The corrections are right. Why
    should you not use the corrected file?
 3. A script that reads `x$patient_id` works on your laptop and
-   returns `NULL` in a container. The file begins with a
-   byte-order mark. What is happening?
+   returns `NULL` when a server runs it as a scheduled job. The
+   file begins with a byte-order mark. What is happening?
 :::
 
 ## Three ways data arrive {#sec-acquisition-routes}
@@ -464,19 +468,24 @@ c(
 
 `readr` removes the mark. So does base R's `read.csv()` in a UTF-8
 locale, the default on current macOS, Windows, and most Linux
-desktops. R falls back to the C (POSIX) locale in a container or
-on a server where no locale has been set. In that locale
-`read.csv()` keeps the three bytes, and `check.names` turns them
-into dots. The first column is then `X...patient_id`, and
+desktops. R falls back to the C (POSIX) locale wherever the `LANG`
+environment variable and its relatives are unset: for example, a
+container built from a minimal base image that does not set them,
+or a scheduled job on a server whose environment does not include
+them. The `rocker` images this book's Dockerfile uses do set
+`LANG=en_US.UTF-8` (checked for `rocker/r-ver` 4.6.1 in November
+2026), so the book's own container is not such a case. In the C
+locale `read.csv()` keeps the three bytes, and `check.names` turns
+them into dots. The first column is then `X...patient_id`, and
 `x$patient_id` returns `NULL`.[^bom-readers] The same script works
-on your laptop and fails in the container. Worse, it may return
-`NULL` into a check.
+on your laptop and fails in such an environment. Worse, it may
+return `NULL` into a check.
 
 ```{r}
 #| label: acq-bom-guard
 #| include: false
 # The sentences 'readr removes the mark', 'So does read.csv() in a
-# UTF-8 locale' and 'In that locale read.csv() keeps the three bytes
+# UTF-8 locale' and 'In the C locale read.csv() keeps the three bytes
 # ... X...patient_id' depend on this.
 c_locale_name <- withr::with_locale(
   c(LC_CTYPE = 'C'), names(read.csv(crf_path))[1]
@@ -788,8 +797,9 @@ identifiers as character, always, and assert it.
    as received and make the three corrections lines of the
    cleaning script.
 3. Base R's `read.csv()` removes the mark in a UTF-8 locale but
-   keeps it in the C (POSIX) locale that a container or server
-   often falls back to. There `check.names` turns the three bytes
+   keeps it in the C (POSIX) locale that R falls back to when
+   `LANG` is unset, as it can be in a scheduled job or a container
+   built from a minimal image. There `check.names` turns the three bytes
    into dots, the first column is named `X...patient_id`, and
    `x$patient_id` returns `NULL`. Read with `read_csv()`, which
    removes the mark in either locale, and assert

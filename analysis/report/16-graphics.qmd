@@ -48,7 +48,7 @@ pipeline_diagram('report')
 ```
 
 ::: {.callout-note title='In this chapter'}
-**Reading time.** About 30 minutes.
+**Reading time.** About 45 minutes.
 
 **You'll need.** @sec-wrangling for long and wide shapes, and
 @sec-joins for the joins that assemble the plotting data. The code
@@ -467,9 +467,9 @@ NT-proBNP.
 ::: {.callout-warning title='Pitfall'}
 **Where the log happens changes the summary.** With
 `scale_y_log10()` the statistics see log values; with
-`coord_trans(y = "log10")` they see raw values, and only the
-drawing is transformed. The axes look identical, and the plotted
-means are not.
+`coord_transform(y = "log10")`[^coord-transform] they see raw
+values, and only the drawing is transformed. The axes look
+identical, and the plotted means are not.
 
 ```{r}
 #| label: graphics-log-placement
@@ -481,6 +481,13 @@ bnp |>
 State the summary in the caption, and compute it once with
 `dplyr` to confirm that the figure plots what the caption says.
 :::
+
+[^coord-transform]: Called `coord_trans()` before `ggplot2` 4.0.0,
+    which renamed it; the old name still works but now warns that it
+    is deprecated. The same release gave `theme_set()` and
+    `layer_data()`, which this chapter uses, the new names
+    `set_theme()` and `get_layer_data()`. The old names remain
+    available without a warning.
 
 ### Layer 3: who is still being measured
 
@@ -895,11 +902,11 @@ looking at it would tell a sighted reader. Good alt text states
 the pattern on which the figure rests its case, in the same terms
 the caption's claim uses. It does not require the reader to infer
 the finding from chart-type vocabulary. Compare the chapter's own
-`@fig-bar-vs-points`. Its alt text names the two panels, the fact
+@fig-bar-vs-points. Its alt text names the two panels, the fact
 that the clouds 'overlap almost entirely', and where the medians
 sit, which is the finding panel B exists to show. It would fail
 that test if it read only 'two panels of NT-proBNP by
-ejection-fraction stratum'. `@fig-trajectory`'s alt text goes
+ejection-fraction stratum'. The alt text of @fig-trajectory goes
 further and states the direction of the arm summaries ('fall from
 discharge to day 30 and overlap at both visits'). It does so
 because that direction is the figure's point.
@@ -961,10 +968,11 @@ their distinctions under red-green deficiencies.
 ### Contrast: the WCAG practical minimum
 
 The Web Content Accessibility Guidelines set numeric contrast
-minimums for level AA conformance [@w3c2018wcag21]. Two of them
+minimums for level AA conformance [@w3c2024wcag22]. Two of them
 apply to a figure. Text (axis labels, titles) needs a 4.5:1 ratio,
 and a graphical object or its boundary needs a 3:1 ratio against
-its background (WCAG 1.4.3 and 1.4.11). The ratio is computed from
+its background (WCAG success criteria 1.4.3 and 1.4.11, worded as
+in WCAG 2.1). The ratio is computed from
 each color's relative luminance, not from how different the colors
 look by eye:
 
@@ -972,7 +980,7 @@ look by eye:
 #| label: graphics-contrast
 relative_luminance <- function(hex) {
   rgb <- col2rgb(hex) / 255
-  rgb <- ifelse(rgb <= 0.03928, rgb / 12.92, ((rgb + 0.055) / 1.055)^2.4)
+  rgb <- ifelse(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055)^2.4)
   0.2126 * rgb[1, ] + 0.7152 * rgb[2, ] + 0.0722 * rgb[3, ]
 }
 contrast_ratio <- function(color, background) {
@@ -1042,19 +1050,19 @@ white.
 ### Exercises
 
 6. Compute the contrast ratio of `"grey65"`, the fill used for
-   panel A's bars in `@fig-bar-vs-points`, against white. Does the
+   panel A's bars in @fig-bar-vs-points, against white. Does the
    bar chart that this chapter replaces meet the graphical-object
    minimum, and does passing that check answer whether the bar
    chart is a good figure?
 
 ::: {.callout-note collapse='true' title='Solution'}
 ```{r}
-#| label: soln-16-7
+#| label: soln-16-6
 contrast_ratio("grey65", "white")
 ```
 
 ```{r}
-#| label: soln-16-7-verdict
+#| label: soln-16-6-verdict
 #| include: false
 grey65_contrast <- contrast_ratio("grey65", "white")
 stopifnot(grey65_contrast < 3)
@@ -1271,7 +1279,7 @@ acceptance criteria.
 > faint lines; summarize each arm with `stat_summary()` on a
 > `scale_y_log10()` axis; show the number measured per arm at each
 > visit; use the colors in `arm_colors`. No bars, no
-> `geom_smooth()`, no `coord_trans()`. Letter any panels with
+> `geom_smooth()`, no `coord_transform()`. Letter any panels with
 > `plot_annotation(tag_levels = "A")`.
 >
 > **Criteria.** State in the caption which summary and interval
@@ -1314,19 +1322,19 @@ for what it shows.
 
 ## Cumulative practice
 
-6. *Cumulative (uses @sec-joins and @sec-wrangling).* Draw the
+7. *Cumulative (uses @sec-joins and @sec-wrangling).* Draw the
    creatinine trajectory across all three visit types (discharge,
    home health, day 30) by arm. Assemble the data with declared
    join relationships, show the number measured per arm at each
    visit type, and explain what the middle time point compares.
-7. *On your own work (no key).* Find a bar-of-means figure in a
+8. *On your own work (no key).* Find a bar-of-means figure in a
    paper you have read recently, redraw it from its data or a
    simulation of similar shape as points with summaries, and audit
    both versions against @tbl-figure-checklist.
 
-::: {.callout-note collapse='true' title='Solution to exercise 6'}
+::: {.callout-note collapse='true' title='Solution to exercise 7'}
 ```{r}
-#| label: soln-16-6
+#| label: soln-16-7
 #| message: false
 #| fig-alt: "Creatinine trajectory across discharge, home-health,
 #|   and day-30 visits by arm, with labels showing far fewer
@@ -1353,7 +1361,7 @@ plot_trajectory(creatinine_long) +
 ```
 
 ```{r}
-#| label: soln-16-6-guard
+#| label: soln-16-7-guard
 #| include: false
 # 'far fewer usual-care patients at the home-health visit' (alt
 # text), 'Home-health visits happen mostly in the home-health arm'
@@ -1412,7 +1420,7 @@ read as a fair comparison.
   mislead and what to draw instead.
 - [@wickham2023r4ds] Chapters 1, 9, and 11, the `ggplot2` grammar,
   layers, and labeling, for the generic tour this chapter omits.
-- [@w3c2018wcag21], the Web Content Accessibility Guidelines, for
+- [@w3c2024wcag22], the Web Content Accessibility Guidelines, for
   the full contrast and text-alternative requirements that
   @sec-graphics-accessible summarizes to a practical minimum.
 

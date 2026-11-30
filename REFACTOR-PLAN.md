@@ -4239,6 +4239,105 @@ R to stand in for a SAS programmer's, and the text says so. The
 pre-existing SAS gaps recorded in 14.8 (LOGISTIC effect coding,
 between-within df, Breslow ties, log-log intervals) are unchanged.
 
+### 14.15 Phase S implementation record (2026-11-29 and 30)
+
+Branch `refactor/phase-s`, one commit. The 190 findings not cited in
+14.8 to 14.14 (34 major, 156 minor) were split into six groups of
+disjoint files: five agents worked from one brief
+(`scratchpad/phase-s/BRIEF.md`) and the lead took group 6. A usage
+limit stopped groups 1, 2, 3, and 5 partway; each resumed from its
+saved state. Every agent knit its changed chapters outside the book
+(copies in the scratchpad) with every guard passing before
+reporting; the lead then cleared the frozen results of all 35
+changed chapters and rendered the book. Per-finding tables with
+evidence: `scratchpad/phase-s/g1.md` to `g6.md`.
+
+| Group | Files | Fixed | Already fixed | Declined or elsewhere | Author decision |
+|---|---|---|---|---|---|
+| 1 | 00, conventions, copyright, credits, 02b, 02c, 03, 05, 05b, 08 | 29 | 3 | 2 | 2 |
+| 2 | 06, 09, 10, 10b, 11, 12b, 12c, 13, 14 | 33 | 2 | 0 | 2 (partial) |
+| 3 | 14b, 15, 15b, 16, 17 | 26 | 5 | 0 | 1 |
+| 4 | 18 to 22, part-4, part-5 | 27 | 5 | 0 | 0 |
+| 5 | 23, 24, 25, 25b | 29 | 2 | 0 | 1 and part of 1 |
+| 6 | 25c, 25d, part-7, C, D, F, H, I, J, K, preface | 23 | 1 | 0 | 0 |
+
+**Where the review's own fix was wrong, and what was done instead.**
+R1-079 (`zzc verify` does check the Dockerfile against the
+lockfile); R1-101 (REDCap's lack of paging was inferred; pagination
+is taught on the live ClinicalTrials.gov interface); R1-041
+(Washington's health-data law exempts HIPAA-de-identified data only
+from listed records); R1-293 (`zzgit` is MIT, not GPL); R1-120
+(`stop()` on a condition object behaves as observed, not as the
+review said); R1-224 (the default `renv/cellar/` sits inside the
+project, so the review's fix would have copied the ADNI tarball
+into the image; the cellar now lives outside, and 09's
+`.dockerignore` lists it); R1-266, R1-271, R1-245, R1-244; R1-250
+(the FDA date is 18 December 2016, not the 17th); R1-179
+(ClinicalTrials.gov takes the SAP only with results, 42 CFR
+11.48(a)(5), so the SAP is dated by an OSF or Zenodo deposit).
+Beyond the list: 14b's claim that `expect_silent()` fails on a
+message is false in `tinytest` 1.4.3 and was corrected.
+
+**Printed results that changed.** 18's cluster example (practices
+per arm 28, 5, 2); 19's DTH30 count, now at most the RDTH30 count
+(111 versus 508); 25b adds a relative risk, 0.89 (0.76 to 1.03),
+from the same resamples; 02c prints the odds ratio with its Wald
+interval, 0.86 (0.70 to 1.05). The headline numbers of 17, 24, and
+25b are unchanged.
+
+**SAS.** R1-205's random-slope syntax was run on SAS OnDemand: same
+fixed effects as `lme4` to four decimals; both fits sit at the
+boundary on data simulated without slope variation, which 22 now
+says.
+
+**Decisions for the author (from the group reports).**
+
+1. *Safe Harbor and day counts* (R1-042, R1-043; open item 2 of
+   14.8). The regulation text says nothing on intervals and hhs.gov
+   blocks scripts; 02b is hedged. Recommended: keep the hedge until
+   the privacy reader confirms.
+2. *Copyright page dates* (R1-002). Recommended: add 'This
+   revision: November 2026'.
+3. *`--platform linux/amd64`* (R1-074, 09). Keep it on every
+   command (recommended) or drop it from local-only commands.
+4. *`zzcollab` drift* (10). The repository has moved past the
+   October description (`make check-renv` no longer edits files;
+   `check-renv-no-fix` is a deprecated alias; `make rstudio` is an
+   alias); RStudio Server in the template listens on all interfaces
+   with password `rstudio`. Recommended: update the section and the
+   template (bind to 127.0.0.1, password from the environment).
+5. *Renaming `sec-zzcollab` and `10-zzcollab.qmd`* (R1-083).
+   Recommended: defer.
+6. *16's palette* (14.8 open item 4). House orange is 2.25:1
+   against white; Okabe-Ito vermillion `#D55E00` is 3.87:1 and
+   passes the color-vision guard. Recommended: switch.
+7. *17's auxiliary-variable row* (R1-138). Neither the review's
+   design nor an alternative reproduced the row's claim; no change.
+8. *24's primary dropout method* (14.9). A caveat and guard were
+   added; the choice is unchanged.
+9. *24's EMCI versus LMCI subgroup*: secondary in the text,
+   exploratory in the plan table; align one way.
+10. *25's rubric* (R1-268): fold a statistical-validity criterion
+    into an existing row rather than add a row (recommended).
+11. *R1-222*: 24 still quotes the Grassi 'reliable predictors'
+    sentence; 14.9 recorded it as done.
+12. Smaller items: 'far larger' in 16; the 14b `na.rm` fixture;
+    rebuilding the 15b data (R1-129); reading times (R1-136);
+    moving 14b exercise 9 into 20.
+
+**Render.** Clean (HTML and PDF; no warnings, unresolved references,
+or entities) after clearing the frozen results of 35 chapters;
+1,413 pages, up 30 from Phase R.
+
+**Not done.** `renv.lock` still lacks `httr2`, `REDCapR`, `crew`,
+and `crew.cluster`, which 12c and 10b now show (display-only; the
+text says so). Six glossary entries proposed by group 5 (censoring,
+Kaplan-Meier, Cox, discrete-time model, elastic net, Youden index)
+and data science MS curricula in D were not added. 18's fact sheet
+has no relative effect. No Docker build was run for the changed
+container commands in 23 and 24. A pre-render check that exercise
+numbers increase within a chapter was proposed, not written.
+
 ## Principal sources
 
 - Dunlosky, J., et al. (2013). Improving students' learning with

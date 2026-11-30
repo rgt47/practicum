@@ -998,14 +998,15 @@ janitor::excel_numeric_to_date(45405)
 ```{r}
 #| label: types-excel-date-guard
 #| include: false
-# 'as.Date(45405) is a valid date seventy years from now' (read as:
-# about seventy years after the date Excel meant).
+# 'as.Date(45405) is <date>, a valid date seventy years after the
+# one Excel meant' (read as: within a year of seventy years).
 stopifnot(abs(as.numeric(as.Date(45405) -
                            as.Date(45405, origin = "1899-12-30")) /
                 365.25 - 70) < 1)
 ```
 
-`as.Date(45405)` is a valid date seventy years from now, and nothing
+`as.Date(45405)` is `r format(as.Date(45405), '%e %B %Y')`, a valid
+date seventy years after the one Excel meant, and nothing
 about it is `NA`.[^excel-origin] Treat any column whose name says
 date and whose values are numbers as a bug until shown otherwise.
 The assertion is a range check against the study period.
@@ -1095,7 +1096,7 @@ whichever the analysis requires.
 
 ::: {.callout-note collapse='true' title='Solution'}
 ```{r}
-#| label: soln-14-5a
+#| label: soln-14-5
 dob <- crf_raw |>
   transmute(
     patient_id, site,
@@ -1117,7 +1118,7 @@ dob_wrong
 ```
 
 ```{r}
-#| label: soln-14-5a-guard
+#| label: soln-14-5-guard
 #| include: false
 # 'The single call misreads only Site D's dates of birth', with some
 # misreads after discharge and some not.
@@ -1151,7 +1152,7 @@ dates.
 
 ::: {.callout-note collapse='true' title='Solution'}
 ```{r}
-#| label: soln-14-5
+#| label: soln-14-7
 t <- ymd_hms("2026-04-23 14:30:00", tz = "America/Los_Angeles")
 
 with_tz(t, "UTC")
@@ -1172,7 +1173,8 @@ a duration was meant. Which will your code tell you about?
 
 **Answer.** None of them. The single parse returns a date for every
 Site D value and is wrong for some, so an `NA` count finds nothing.
-The Excel number becomes a valid date seventy years out. The
+The Excel number becomes a valid date seventy years after the
+intended one. The
 daylight saving case returns a correct answer to a different
 question. `days(1)` gives the same clock time the next day, and
 `dhours(24)` gives the instant 24 hours later. R cannot know which

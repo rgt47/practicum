@@ -123,12 +123,13 @@ project where users deliberately run different package versions.
 
 After `init()`, `.libPaths()` returns the project library first,
 so `install.packages("dplyr")` installs into the project's library,
-not your global one. On macOS the result looks like this
-(display-only; paths vary by machine):
+not your global one. On an Apple silicon Mac with R 4.6 the
+result looks like this (display-only; the last part of the first
+path names your build of R, so it varies by machine):
 
 ```r
 .libPaths()
-#> [1] "/path/to/project/renv/library/macos/R-4.4/x86_64"
+#> [1] "/path/to/project/renv/library/macos/R-4.6/aarch64-apple-darwin23"
 #> [2] "/Users/you/Library/Caches/org.R-project.R/R/renv/sandbox/..."
 ```
 
@@ -422,6 +423,31 @@ renv::snapshot()
     the P3M setup page for your operating system gives the exact
     form.
 
+### When `renv.lock` conflicts {#sec-renv-conflicts}
+
+On a team, two branches that each add or upgrade a package both
+change `renv.lock`, and the merge conflicts (@sec-git-teams). The
+conflict looks like a JSON merge failure, but it is a real
+dependency disagreement, and the rule for generated files
+applies: regenerate, never hand-edit. Decide
+which dependency state you want and take that side's lockfile.
+Then rebuild from it with `restore()`, reinstall anything of
+yours that is genuinely still needed, and run `snapshot()`.
+
+To take one side without guessing which of `--ours` and
+`--theirs` means what (the two swap meaning under a rebase), name
+the commit: `git checkout origin/main -- renv.lock` takes the
+version on `origin/main` in either case.
+
+You may see `renv.lock merge=ours` recommended for a
+`.gitattributes` file. Leave it out. Git defines no `ours` merge
+driver, so on its own the line does nothing and the lockfile
+still conflicts. Once someone also runs
+`git config merge.ours.driver true`, Git silently keeps your
+lockfile and discards your collaborator's on every merge. There
+is then no conflict to prompt the regeneration described above.
+That is picking a side wholesale, without the decision.
+
 ### Migrating an existing project
 
 For a project that has been using packages without `renv`, run
@@ -563,8 +589,9 @@ renv::snapshot()
 saveRDS(results, "before-upgrade.rds")
 install.packages("dplyr")
 renv::status()
-# re-run the analysis, then:
-all.equal(readRDS("before-upgrade.rds"), results)
+# restart R, so the old dplyr is no longer loaded; then re-run
+# the analysis to create results_new from the upgraded package
+all.equal(readRDS("before-upgrade.rds"), results_new)
 renv::snapshot()
 # git add renv.lock && git commit -m "Upgrade dplyr to 1.1.4"
 
@@ -576,7 +603,7 @@ At submission, tag the commit from the shell:
 
 ```bash
 git tag -a v1.0-submission \
-  -m "Submitted to journal; renv.lock pins R 4.4.0, dplyr 1.1.4"
+  -m "Submitted to journal; renv.lock records R 4.4.0, dplyr 1.1.4"
 git push origin v1.0-submission
 ```
 

@@ -7,7 +7,7 @@ pressure as a covariate, because it looked clinically sensible.
 `glm()` has silently dropped every patient whose pressure is
 missing. The analysis plan names neither the covariate nor the
 smaller cohort, and the output mentions neither. Language models
-now write working R for most exercises in this book. However,
+can write working R for many exercises in this book. However,
 what they optimize is plausibility, and plausible code can be
 wrong. Use them to extend your own work, and treat every line of
 generated code as a hypothesis to test.
@@ -185,8 +185,10 @@ Before you commit any generated code:
    hide.
 4. **Compare it with a reference:** a known-good implementation, a
    closed form, a version you wrote yourself, or the same task
-   re-derived in a fresh session or by a second model, the AI
-   analogue of double programming.
+   re-derived in a fresh session or by a second model. The last is
+   weaker than double programming, because two models can share
+   an error; for anything reported, the independent reference
+   should be your own derivation.
 5. **Write a test** that locks the behavior in `tinytest`, so that
    a regression is caught automatically (@sec-testing teaches
    the framework).
@@ -194,7 +196,7 @@ Before you commit any generated code:
 
 ### Vibe coding versus agentic coding
 
-By 2026 the field has a name for the distinction that loop marks.
+Practitioners distinguish two ways of working with an agent.
 'Vibe coding' is prompting an agent, accepting what it produces,
 and running it without reading the diff. It is a reasonable
 approach for a disposable script only you will use. 'Agentic
@@ -314,8 +316,9 @@ not.
 
 ### The catalog
 
-Current models rarely invent functions in mainstream R. The
-failures that survive are the plausible ones: code that runs and
+An invented function is the easiest failure to catch, because
+the code stops with an error. The failures that survive are the
+plausible ones: code that runs and
 returns a number that looks right. @tbl-ai-failures lists them,
 each with the check that makes it loud.
 
@@ -883,9 +886,15 @@ prose was drafted with LLM assistance, and all of it was reviewed
 and edited. Roughly 30% of the code examples were generated, and
 the rest were written by hand. We caught a steady stream of bugs,
 mostly variants of the failure modes in @tbl-ai-failures. The
-model increased our throughput. The book is correct, to the extent
-it is, because every claim was verified by hand. Either alone
-would have been worse.
+model increased our throughput. Every claim was checked by the
+author, and every chunk that shows output was executed when the
+book was built. Not everything was checked the same way. The SAS
+blocks in @sec-sas were run on SAS OnDemand in November 2026, not
+at each build, and a few SAS defaults that chapter describes were
+not tested there. Some display-only code, including the model call
+later in this chapter, was checked against documentation rather
+than executed. To report an error, see @sec-getting-help. Neither
+the model nor the checking alone would have produced the book.
 
 ::: {.callout-note collapse='true' title='Check'}
 **Question.** Your instruction file says 'Do not edit tests', and
@@ -1046,12 +1055,18 @@ classify_frequency <- function(med_text, model_id) {
 
 val_set$predicted <- vapply(val_set$med_text, classify_frequency,
                             character(1),
-                            model_id = "claude-opus-5-5")
+                            model_id = Sys.getenv("LLM_MODEL_ID"))
 
 accuracy <- mean(val_set$predicted == val_set$label)
 accuracy
 table(predicted = val_set$predicted, true = val_set$label)
 ```
+
+The model identifier is read from an environment variable,
+`LLM_MODEL_ID`, set once in the project's `.Renviron` beside the
+API key. Identifiers are retired on a schedule of months, so a
+hard-coded one ages the code; @sec-ai-tooling gives a dated
+example of a current identifier.
 
 Older code and tutorials call `chat$extract_data()` here. That
 method was renamed `chat$chat_structured()` in `ellmer` 0.2.0, and

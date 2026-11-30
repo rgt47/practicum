@@ -1,8 +1,8 @@
 # SAS for R Programmers {#sec-sas}
 
-R-only graduates of this program have reported being screened out
-of industry positions before an interview, because the
-application asked for SAS. That failure is at least visible. The
+Graduates of biostatistics and data science programs who know
+only R report being screened out of industry positions before an
+interview, because the application asked for SAS. That failure is at least visible. The
 quiet one comes after you are hired. A SAS program and an R
 program fit 'the same model' to the same data and report different
 numbers. The two languages chose different defaults (a reference
@@ -129,9 +129,12 @@ sponsor-driven trials, much CRO work, and many government
 agencies. Where the deliverable is a paper, the ecosystem, cost,
 and collaborators favor R. This holds in academic biostatistics,
 investigator-initiated trials, cohort epidemiology, and most young
-biotechnology companies. Industry positions will expect SAS with R
-as a second skill, and academic positions the reverse. A graduate
-who reads both is eligible for all of them.
+biotechnology companies. How much SAS a given employer expects
+changes from year to year as sponsors adopt R, and this chapter
+cites no survey of it. The evidence for the sector you are
+targeting is its current job postings: read a sample before
+deciding how much SAS to learn. A graduate who reads both
+languages is eligible for either kind of position.
 
 ### Getting access
 
@@ -748,8 +751,20 @@ both sides. For `visit`, compare fitted means (`LSMEANS` in SAS,
 `emmeans` in R) rather than coefficients. `PROC MIXED`'s default
 covariance for a `RANDOM` statement is variance components
 (`VC`). For a random intercept, that matches `lme4`'s default. A
-random slope with an unstructured covariance needs
-`random intercept visit / subject = subject type = un;`.
+random slope is different. `visit` is in the `CLASS` statement, so
+`random intercept visit` would fit a random effect for each visit
+level, not a slope. A random slope with an unstructured covariance
+needs a numeric time variable that is not in `CLASS`, for example
+`random intercept time / subject = subject type = un;` with `time`
+a numeric copy of the visit number, which matches
+`(1 + time | subject)` in `lme4`. Run on SAS OnDemand on 2026-11-29
+against this section's simulated data, the two gave the same fixed
+effects to four decimals. Both also hit the edge of the parameter
+space, because these data were simulated with no slope variation:
+`lme4` reports a singular fit, and `PROC MIXED` returns a
+covariance matrix that is not positive definite. A random slope
+needs data in which slopes vary; on data like these, the random
+intercept is the model to fit.
 
 ### MMRM: a mixed model for repeated measures
 
@@ -1254,7 +1269,12 @@ of @sec-joins, without the warning `dplyr` gives.
 
 A mixed-language project tends to go wrong at the boundary between
 the languages. @fig-sas-boundary marks it, with the properties to
-check every time something crosses.
+check every time something crosses. As of 2026-11, FDA's Study
+Data Technical Conformance Guide (version 6.3, October 2026) still
+names XPT version 5 as the format for submitted datasets
+[@fda2024conformance]. CDISC Dataset-JSON is being piloted as a
+replacement (@sec-cdisc-industry), so check the current guide
+before a submission.
 
 ```{mermaid}
 %%| echo: false
@@ -1268,7 +1288,7 @@ check every time something crosses.
 %%|   row count, variable names, types and labels at each
 %%|   crossing."
 %%| fig-cap: "The R and SAS boundary. Transport version 5 is the
-%%|   durable interchange format and the one the FDA requires. Each
+%%|   interchange format the FDA requires as of 2026-11. Each
 %%|   crossing is a place where variable names can be truncated,
 %%|   types can change, and labels can be lost, so each crossing
 %%|   deserves an explicit check rather than an assumption."
@@ -1289,8 +1309,37 @@ and has no factor type. `haven::write_xpt()` handles both without
 an error, in ways you need to know. It truncates a longer name to
 eight characters, so two names that share their first eight
 collide. It also writes a factor as its integer codes, so `TRT01P`
-arrives in SAS as 1 and 2. Convert factors to character and check
-name lengths before writing:
+arrives in SAS as 1 and 2. The chunk below shows both:
+
+```{r}
+#| label: sas-xpt-pitfalls
+pitfall_path <- tempfile(fileext = ".xpt")
+haven::write_xpt(
+  data.frame(LONGNAME1 = 1:2, LONGNAME2 = 3:4,
+             TRT01P = factor(c("Usual care", "Home health"))),
+  pitfall_path, version = 5, name = "PITFALL")
+pitfall <- haven::read_xpt(pitfall_path, .name_repair = "minimal")
+names(pitfall)
+pitfall$TRT01P
+```
+
+```{r}
+#| label: sas-xpt-pitfalls-guard
+#| include: false
+# 'truncates a longer name ... two names that share their first
+# eight collide' and 'writes a factor as its integer codes' depend
+# on this.
+stopifnot(identical(names(pitfall),
+                    c("LONGNAME", "LONGNAME", "TRT01P")),
+          is.numeric(pitfall$TRT01P),
+          identical(as.numeric(pitfall$TRT01P), c(2, 1)))
+```
+
+The file holds two variables named `LONGNAME`, and nothing
+records which was which; the arm is stored as numbers whose
+meaning is lost.
+Convert factors to character and check name lengths before
+writing:
 
 ```{r}
 #| label: sas-write-xpt

@@ -21,7 +21,8 @@
     from the analysis that produced them.
 11. **Lead with the answer, and match the verb to the design.**
     Say what you found first; say 'is associated with' unless the
-    design licenses 'causes'.
+    design, or causal assumptions you state openly, license
+    'causes'.
 12. **Every model output is a hypothesis until verified.** Send a
     language model structure, not data, and check what it returns
     as you would check a junior colleague's work.

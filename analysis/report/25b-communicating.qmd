@@ -225,15 +225,28 @@ std_rd <- function(d) {
   100 * (r[["Usual care"]] - r[["Home health"]])
 }
 
+# CONSORT 2025 item 26 asks for a relative effect beside the
+# absolute one; each resample gives both, so the draws are shared
+std_both <- function(d) {
+  r <- standardized_risk(d)
+  c(rd = 100 * (r[["Usual care"]] - r[["Home health"]]),
+    rr = r[["Home health"]] / r[["Usual care"]])
+}
+
 std_risk <- standardized_risk(analytic)
 diff     <- std_rd(analytic)
+rr       <- std_risk[["Home health"]] / std_risk[["Usual care"]]
 set.seed(20260423)
-std_boot <- replicate(2000, std_rd(
+boot_both <- replicate(2000, std_both(
   analytic[sample(nrow(analytic), replace = TRUE), ]))
+std_boot <- boot_both["rd", ]
 ci <- setNames(quantile(std_boot, c(0.025, 0.975), names = FALSE),
                c("lower", "upper"))
+rr_ci <- setNames(quantile(boot_both["rr", ], c(0.025, 0.975),
+                           names = FALSE), c("lower", "upper"))
 
 round(c(estimate = diff, ci), 1)
+round(c(relative_risk = rr, rr_ci), 2)
 ```
 
 ```{r}
@@ -974,7 +987,10 @@ stopifnot(pattern == "Inconclusive", n_harm == 0,
                             design_diff) == pattern,
           diff > 0, ci[["lower"]] < 0, ci[["upper"]] > design_diff,
           p_value > 0.05,
-          all(benefit$delta_usual > benefit$delta_home))
+          all(benefit$delta_usual > benefit$delta_home),
+          # the relative risk agrees with the difference: below 1,
+          # with an interval that holds 1
+          rr < 1, rr_ci[["lower"]] < 1, rr_ci[["upper"]] > 1)
 ```
 
 > **To:** Dr. X, Cardiology
@@ -1009,7 +1025,11 @@ stopifnot(pattern == "Inconclusive", n_harm == 0,
 > - Estimate: the interval rules out a benefit larger than
 >   `r sprintf("%.1f", ci[2])` points and a harm larger than
 >   `r sprintf("%.1f", -ci[1])` points. It cannot distinguish a
->   `r design_diff`-point benefit from none.
+>   `r design_diff`-point benefit from none. In relative terms, the
+>   risk with home health was `r sprintf("%.2f", rr)` times the
+>   risk with usual care (95% CI
+>   `r sprintf("%.2f", rr_ci[["lower"]])` to
+>   `r sprintf("%.2f", rr_ci[["upper"]])`).
 > - Principal threat: `r sprintf("%.1f%%", 100 * p_missing)` of
 >   patients had no outcome ascertainable from the state
 >   health-information exchange. In the pre-specified
@@ -1203,9 +1223,15 @@ stopifnot(diff > 0, ci[["lower"]] < 0)
 
 ### A plain-language summary
 
-Many journals, funders, and institutional review boards now ask for
-a one-page summary written for the trial's participants and the
-general public. It is separate from the technical abstract. The
+Some journals and funders ask for a one-page summary written for
+the trial's participants and the general public, and for trials
+of medicinal products in the European Union it is law: the
+sponsor must submit a summary 'understandable to laypersons' with
+the results, its content set by the regulation's Annex V
+(Regulation (EU) No 536/2014, Article 37(4) [@eu2014ctr]).
+HF-HOME, a trial of home visits rather than a medicine, falls
+outside that rule, but the practice is good either way. The
+summary is separate from the technical abstract. The
 problem is the same as for the talk, matching the writing to the
 audience, but for readers one step further from the work. The
 words this chapter has used to be precise ('interval', 'MCID',
@@ -1219,9 +1245,10 @@ a nurse visiting people at home shortly after a hospital stay for
 heart failure helps them avoid another hospital stay or death. We
 compared people who were randomly assigned to get these visits with
 people who got usual care. We did not find a clear difference
-between the two groups, but the study also could not rule out a
-real benefit, so more research is needed before we can say whether
-home visits help.' No number appears unless it is unavoidable,
+between the two groups. The study was large enough to rule out
+large effects in either direction, but it could not tell a
+benefit of the size we hoped for from no benefit at all.' No
+number appears unless it is unavoidable,
 and no technical term appears unexplained. A reader with no
 statistical training should recognize both the finding and its
 uncertainty. Writing this summary after the memo, not before,
@@ -1232,9 +1259,15 @@ rather than re-deriving it from the raw numbers.
 ```{r}
 #| label: comm-lay-guard
 #| include: false
-# The summary's 'did not find a clear difference' and 'could not
-# rule out a real benefit' depend on this.
-stopifnot(ci[["lower"]] < 0, ci[["upper"]] > design_diff)
+# The summary's 'did not find a clear difference', 'could not tell
+# a benefit of the size we hoped for from no benefit' (the interval
+# holds zero and the design reduction), and 'rule out large effects
+# in either direction' (read as: the interval excludes a benefit
+# above twice the design reduction and a harm as large as the
+# design reduction) depend on this.
+stopifnot(ci[["lower"]] < 0, ci[["upper"]] > design_diff,
+          ci[["upper"]] < 2 * design_diff,
+          ci[["lower"]] > -design_diff)
 ```
 
 ## Publication and submission tables {#sec-communicating-table1}
@@ -1261,8 +1294,8 @@ requiring someone to re-type cells.
 A journal's Table 1 for a two-arm trial gives the baseline
 characteristics, by arm, of the randomized population rather
 than the analytic one. Every randomized patient belongs in it,
-whether or not their outcome was later ascertained (CONSORT item
-15, [@moher2025consort]). The table below joins the
+whether or not their outcome was later ascertained (CONSORT 2025
+item 25 [@moher2025consort]). The table below joins the
 randomization data to the baseline covariates used in the SAP's
 standardized estimator (the same files as the cumulative
 exercise in this chapter). It then stratifies by arm.
@@ -1308,9 +1341,11 @@ Three choices in that call are the ones a reviewer checks. First,
 `by = arm` with no test added. A randomized trial's baseline
 p-values test a hypothesis known to be true by design. The check
 callout later in this chapter (@tbl-comm-review) treats
-including them as the defect. Second, `missing_text = "Missing"`
-keeps a visible row for any covariate with incomplete data,
-rather than silently shrinking the denominator. A Table 1 that
+including them as the defect. Second, the missing-value row.
+`tbl_summary()` adds one under any covariate with incomplete data
+(its default, `missing = "ifany"`), rather than silently
+shrinking the denominator; `missing_text = "Missing"` only
+relabels that row from the default 'Unknown'. A Table 1 that
 drops missing rows without saying so understates the enrolled
 population. Third, the `label` argument renames variables once,
 centrally. The alternative is relabeling the printed table by
@@ -1433,7 +1468,7 @@ The EQUATOR Network's library
 guideline for a design and its extensions (an AI extension, a
 pragmatic-trial extension, an abstract-only extension, and so
 on). It also lists the journal checklists that implement it. A
-guideline's number changes less often than its content. CONSORT
+guideline's name changes less often than its content. CONSORT
 has been revised twice since its 2001 version, in 2010 and 2025.
 Each revision added items (the 2025 checklist, for example, adds
 an open-science section covering registration and data sharing).
@@ -1445,8 +1480,9 @@ version you actually used, by year, and not the guideline's name
 alone. 'CONSORT' without a year could mean any of three
 checklists published since 2001.
 
-Whatever the current list, a design maps to exactly one primary
-guideline, chosen before data are seen. This is the same
+Whatever the current list, each claim in a paper maps to one
+primary guideline, chosen before data are seen; a paper that makes
+two kinds of claim may owe two. This is the same
 pre-specification discipline @sec-analysis-plan applies to the
 statistical model. A study with both a prediction model and a
 trial-style comparison, for instance, may owe a reader both a
@@ -1456,11 +1492,16 @@ reviewer does not have to ask which one governs.
 
 ::: {.callout-warning title='Pitfall'}
 **A reporting guideline chosen at submission, rather than at
-protocol registration, invites a result-driven choice.** STROBE has
-no requirement to report a primary endpoint's p-value prominently;
-CONSORT does. A team whose primary analysis disappointed can be
-tempted to describe a randomized trial's secondary, descriptive
-comparison using STROBE's looser framing. The guideline follows the
+protocol registration, invites a result-driven choice.** Neither
+guideline requires a p-value; both ask for estimates with their
+precision. CONSORT 2025 asks for more: a participant flow diagram
+(item 22), both absolute and relative effects for a binary
+outcome (item 26), all harms in each group (item 27), and other
+analyses labeled pre-specified or post hoc (item 28). STROBE only
+suggests a flow diagram and has no harms item. A team whose
+primary analysis disappointed can be tempted to report the
+trial's secondary comparisons in STROBE's looser terms, as if
+they were observational. The guideline follows the
 design, not the result, and the SAP or protocol should name it
 before any comparison of outcomes by arm.
 :::
@@ -1919,9 +1960,6 @@ stopifnot(abs(cc[["estimate"]] - std_est) < 0.25,
   peer-review section.
 - [@moher2025consort], the reporting standard that determines
   what a trial's results section is obliged to state.
-- [@gallifant2025tripodllm], the current reporting guideline for
-  studies that develop, prompt, or evaluate a large language
-  model, used in @sec-communicating-guidelines.
 
 ## Prerequisites answers {#sec-quiz-answers-25b}
 
