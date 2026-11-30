@@ -4338,6 +4338,60 @@ has no relative effect. No Docker build was run for the changed
 container commands in 23 and 24. A pre-render check that exercise
 numbers increase within a chapter was proposed, not written.
 
+### 14.16 Where to restart (paused 2026-11-30)
+
+**State.** Phases L to S are merged and pushed (`main` at `5270ec6`,
+deployed). Branch `refactor/phase-t` exists with no changes yet.
+The book renders clean at 1,413 pages.
+
+**Decisions made on 2026-11-30 (all as recommended).**
+
+| # | Decision | Resolution |
+|---|---|---|
+| 42 | 16's palette | Switch usual care from `#E69F00` to Okabe-Ito vermillion `#D55E00` (3.87:1 against white) |
+| 43 | `zzcollab` in 10 | Update the walkthrough to the current repository, and change the RStudio Server template (in the zzcollab repo) to bind 127.0.0.1 with the password read from the environment |
+| 44 | 24's EMCI versus LMCI subgroup | Exploratory: change 24's text to match its analysis-plan table |
+| 45 | Next main work | The `/use_rgtvoice` revision pass on the new prose |
+
+**Phase T, in order.**
+
+1. *Palette (decision 42).* In 16, `arm_colors` (about line 121)
+   changes to `#D55E00`. Then rewrite what depends on the orange
+   failing 3:1: the guard `graphics-contrast-verdict` (`< 3` becomes
+   `>= 3` for usual care), the prose after it (about lines 1006 to
+   1024), the checklist row and its guard comment (about lines 1182
+   and 1206), and the word 'orange' in fig-alt and prose (lines
+   about 421, 936, 1095). Rerun `graphics-cvd-guard` (the
+   CIEDE2000 distance must stay at least 20). Delete 16's `_freeze`
+   entry before rendering. Grep the whole book for `E69F00` first;
+   on 2026-11-30 it occurred only in 16.
+2. *ADNI subgroup (decision 44).* In 24, make the EMCI versus LMCI
+   text say exploratory, matching the SAP table; see
+   `scratchpad/phase-s/g5.md` decision B.
+3. *zzcollab (decision 43).* Read the current zzcollab repository
+   (`~/prj/sfw/07-zzcollab/zzcollab/`, its Makefile and templates);
+   update 10's walkthrough (`make check-renv` no longer edits files,
+   `fix-renv` does; `check-renv-no-fix` is a deprecated alias;
+   `zzrenvcheck` is installed at a pinned tag; `make rstudio` is an
+   alias for `docker-rstudio`). The template change is a separate
+   commit in the zzcollab repository; ask before pushing it.
+4. *Voice pass (decision 45).* Apply the `/use_rgtvoice` revision
+   procedure, a chapter at a time, starting with the preface
+   opening, 01-why's 'Answering your supervisor', Before You Start,
+   and the instructor guide. Measure mean sentence length before and
+   after, check numbers mechanically, and keep every caveat. The
+   2026-11-29 scan of prose added in Phases O to S found no dashes,
+   AI vocabulary, or British spellings; the gap is sentence length
+   (roughly a third over 25 words).
+5. Render, commit Phase T, and ask before pushing.
+
+**Still open after Phase T.** The rest of 14.15's decisions (the
+`--platform` flag, the 25 rubric row, R1-222, the copyright date,
+and the smaller items); the CI test under `renv.lock` (a pushed
+branch with `_freeze/` removed, needs approval); house rule 18 (the
+clean-machine test on Windows and macOS); second readers for the
+statistical and compliance chapters (14.8 open item 1).
+
 ## Principal sources
 
 - Dunlosky, J., et al. (2013). Improving students' learning with
