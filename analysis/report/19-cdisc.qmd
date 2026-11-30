@@ -884,9 +884,11 @@ adsl |>
 Two families are built for regulatory output. `rtables`, with the
 analysis functions of `tern`, describes a table as a layout that
 is then applied to the data. `Tplyr` builds a table from layers of
-counts and descriptive statistics. Neither is installed in this
-book's environment, so the code is display-only and unverified
-here:
+counts and descriptive statistics. Neither is part of this book's
+locked environment, so the code is display-only. It was run on
+2026-11-29 with `rtables` 0.6.17, `tern` 0.9.13, and `Tplyr` 1.4.1
+against this chapter's `ADSL`, and both tables give the same sex
+counts as the `gtsummary` table above:
 
 ```r
 library(rtables)
@@ -960,28 +962,35 @@ continuous summary, `group_count()` for a categorical one). The layers
 are added in the order the shell specifies. Neither package lets the
 real numbers rearrange the table. A hazard ratio of 1.3 and a hazard
 ratio of 0.6 print into the same cell, because the cell was fixed before
-either number existed. Below is a sketch of HF-HOME's table in `tern`.
-It is display-only because the package is not installed in this book's
-environment:
+either number existed. Below is HF-HOME's table in `tern`. It is
+display-only for the same reason as above. Run on 2026-11-29 with
+`tern` 0.9.13, it printed a hazard ratio of 0.85 (95% CI 0.72 to
+1.01), the same as `coxph()` on the same rows:
 
 ```r
 library(rtables)
 library(tern)
 
-lyt <- basic_table(
-    title = 'Table 14.2.1  Supportive Analysis: Time to 30-Day
-             Readmission or Death (Intention-to-Treat Population)',
-    subtitles = 'Cox proportional hazards model, usual care as
-                 reference'
-  ) |>
-  split_cols_by('TRT01P') |>
-  add_colcounts() |>
-  analyze_vars('CNSR', afun = s_proportion,
-               .stats = 'n_prop') |>
-  summarize_coxreg(variables = list(tte = 'AVAL', is_event = 'event'),
-                    control = control_coxreg())
+adtte_itt <- adtte |>
+  filter(ITTFL == 'Y') |>
+  mutate(is_event = CNSR == 0)
 
-build_table(lyt, adtte)
+lyt <- basic_table(
+    title = paste('Table 14.2.1  Supportive Analysis: Time to',
+                  '30-Day Readmission or Death'),
+    subtitles = paste('Intention-to-treat population; Cox model,',
+                      'usual care as reference')
+  ) |>
+  split_cols_by('TRT01P', ref_group = 'Usual care') |>
+  add_colcounts() |>
+  analyze_vars('is_event', .stats = 'count_fraction',
+               .labels = c(count_fraction = 'n (%)'),
+               var_labels = 'Subjects with event') |>
+  coxph_pairwise(vars = 'AVAL', is_event = 'is_event',
+                 var_labels = 'Time to event',
+                 control = control_coxph(pval_method = 'log-rank'))
+
+build_table(lyt, adtte_itt)
 ```
 
 The shell this code implements is identical, row for row, to the mock
@@ -1143,21 +1152,41 @@ adopting either.
 
 ### Double programming
 
-The standard validation of an ADaM dataset or a table in industry
-is [**double programming**](F-glossary.qmd#gloss-double-programming). A second programmer derives the same
-output independently from the specification, without reading the
-first programmer's code. The two outputs are then compared value by
+For the outputs that carry a trial's conclusions, the primary and
+key secondary efficacy datasets and tables, the standard validation
+in industry is [**double programming**](F-glossary.qmd#gloss-double-programming).
+Lower-risk outputs, such as supportive listings, are commonly
+validated by code review or targeted checks instead, under a QC
+plan that assigns a level to each output. That is the risk-based
+approach of @sec-cdisc-regulated applied to programming. In double
+programming, a second programmer derives the same output
+independently from the specification, without reading the first
+programmer's code. The two outputs are then compared value by
 value. Any difference is investigated until both agree or the
 specification is clarified. The `diffdf` package is the usual
-comparison tool in R (display-only; not installed here):
+comparison tool in R. It is not in this book's locked environment,
+so the line is display-only; run on 2026-11-29 with `diffdf` 1.1.2
+on the `adtte_qc` derived below, it reported no differences:
 
 ```r
-diffdf::diffdf(base = adtte, compare = adtte_qc, keys = 'USUBJID')
+diffdf::diffdf(base = select(adtte, USUBJID, AVAL, CNSR),
+               compare = adtte_qc, keys = 'USUBJID')
 ```
+
+Comparing only the columns both derivations produce matters: on
+the whole `adtte`, `diffdf` reports the nine columns missing from
+the QC dataset and nothing about the values.
 
 The chunk below is the same idea with tools already loaded: an
 independent derivation of the whole `ADTTE`, from the raw CSV
-files rather than from SDTM, compared row by row.
+files rather than from SDTM, compared row by row. In a sponsor, the
+QC programmer starts from the same SDTM and the same specification,
+because the raw collection files are usually not available to
+statistical programming. Deriving from the raw files, as here, also
+checks the SDTM mapping. It is stronger than standard double
+programming, and it is possible here only because the synthetic raw
+files are available. @sec-sas-transport shows the same comparison
+made across the R and SAS boundary with `PROC COMPARE`.
 
 ```{r}
 #| label: cdisc-double-programming

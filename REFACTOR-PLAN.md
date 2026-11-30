@@ -4184,6 +4184,61 @@ zzcollab one). The canonical Dockerfile has not been built since
 Phase P moved it to R 4.6.1 and Quarto 1.11.9. The Ohm epigraph in
 the guide's verification table was not checked against the article.
 
+### 14.14 Phase R implementation record (2026-11-29)
+
+Branch `refactor/phase-r`, one commit; 19 and 22 re-executed. SAS
+work ran on SAS OnDemand (SAS 9.4M9) through `saspy`, uploading only
+simulated data and two date-free, identifier-free ADTTE files (a
+sequence number, arm, `AVAL`, `CNSR`), scrubbing the user id from
+saved logs, and deleting every upload afterwards (confirmed).
+Scripts and output: `scratchpad/phase-r/`.
+
+- *Risk-based QC (R1-196).* 19 now says double programming is the
+  standard for the outputs that carry the trial's conclusions, and
+  that lower-risk outputs get code review or targeted checks under a
+  QC plan, linked to the chapter's risk-based section.
+- *Double programming as practiced (R1-197).* 19 says a sponsor's QC
+  programmer starts from the same SDTM and specification; deriving
+  from the raw files, as the chapter does, is stronger and possible
+  only because the synthetic raw files exist.
+- *`tern`, `rtables`, `Tplyr`, `diffdf` (19).* Installed in the
+  local library (0.9.13, 0.6.17, 1.4.1, 1.1.2) and every display-only
+  snippet run against the chapter's own `ADSL` and `ADTTE`. The
+  demographics snippets ran. The Table 14.2.1 'sketch' did not run
+  as printed (`.stats` matched by multiple arguments); it is replaced
+  by a layout that runs and gives the same hazard ratio as `coxph()`
+  (0.85, 95% CI 0.72 to 1.01). The `diffdf` line compared a
+  12-column dataset with a 3-column one and so reported only
+  missing columns; it now compares the three shared columns and
+  reports no differences. The text states the versions and the date.
+  These packages stay out of `renv.lock`, so the code stays
+  display-only.
+- *MMRM (R1-206).* 22's MMRM now has its own simulated data (60
+  subjects, baseline value, three visits) and models change from
+  baseline with `base * visit + treatment * visit`, in both
+  languages, plus a sentence on MAR. `PROC MIXED` on ODA gave
+  differences of -0.9420336, -4.5737822, -5.1447303 on 57 df; `mmrm`
+  with Kenward-Roger-Linear agrees to about 3.5e-8 relative in the
+  estimates and 1.4e-5 in the standard errors; the default
+  Kenward-Roger gave standard errors 0.9 to 1.9 percent smaller. A
+  hidden guard pins the R fit to the SAS numbers. The chapter's
+  earlier claim ('agreed to six digits') referred to the old model
+  and is replaced.
+- *PROC COMPARE (R1-209).* A new subsection 'Comparing across the
+  boundary' in 22: a primary and a QC `ADTTE` (the QC one censors
+  lost-to-follow-up subjects at day 30, a planted specification
+  misreading), `PROC COMPARE` with `ID` and `CRITERION`, an abridged
+  excerpt of the real ODA output (146 unequal values, all in `AVAL`,
+  and the lost label found as a differing attribute), how to read
+  it, and the same comparison in R with `waldo` (executed). A guard
+  ties the excerpt to the data. The exact-match message was checked
+  on ODA by comparing `sashelp.class` with itself.
+
+**Not done.** No SAS-side QC derivation: the QC dataset is made in
+R to stand in for a SAS programmer's, and the text says so. The
+pre-existing SAS gaps recorded in 14.8 (LOGISTIC effect coding,
+between-within df, Breslow ties, log-log intervals) are unchanged.
+
 ## Principal sources
 
 - Dunlosky, J., et al. (2013). Improving students' learning with

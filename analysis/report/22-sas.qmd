@@ -62,9 +62,10 @@ library(palmerpenguins)
 
 No SAS installation is needed. The R code runs each time the book
 is built. The SAS blocks do not: they were run on SAS OnDemand for
-Academics (SAS 9.4M9) on 27 November 2026 and checked against the
+Academics (SAS 9.4M9) on 27 November 2026, and the MMRM and
+`PROC COMPARE` blocks on 29 November 2026, and checked against the
 R code beside them. Most SAS blocks read a dataset (`demo`,
-`trial`, `long`, `penguins`) that you first build with that R code
+`trial`, `long`, `long_cfb`, `penguins`) that you first build with that R code
 and import into SAS.
 
 **You'll be able to.**
@@ -753,19 +754,53 @@ random slope with an unstructured covariance needs
 ### MMRM: a mixed model for repeated measures
 
 The primary analysis of a continuous endpoint measured at
-scheduled visits in a trial is usually a mixed model for repeated measures (MMRM). Visit, treatment,
-and their interaction enter as fixed effects. There are no random
+scheduled visits in a trial is usually a mixed model for repeated
+measures (MMRM). The outcome is the change from baseline at each
+visit. Visit, treatment, and their interaction enter as fixed
+effects, and so do the baseline value and its interaction with
+visit, because a primary MMRM in a regulated trial almost always
+adjusts for baseline and the statistical analysis plan names the
+covariates in advance (@sec-analysis-plan). There are no random
 effects at all. Instead, an unstructured covariance links a
 subject's visits, so that each visit has its own variance and each
 pair its own correlation. In SAS this is `PROC MIXED` with a
 `REPEATED` statement. In R it is the `mmrm` package
 [@sabanesbove2026mmrm], written by an industry working group to
-reproduce SAS's results.
+reproduce SAS's results. The model uses every observed visit and
+is valid if the data are missing at random given the model;
+@sec-missing-trials covers the sensitivity analyses for departures
+from that.
+
+The example data are simulated: 60 subjects, half on each arm,
+with a baseline value and three post-baseline visits.
+
+```{r}
+#| label: sas-mmrm-data
+set.seed(22)
+n_subj <- 60
+subj <- tibble(
+  subject   = factor(seq_len(n_subj)),
+  treatment = relevel(factor(rep(c("placebo", "active"),
+                                 each = n_subj / 2)),
+                      ref = "placebo"),
+  base      = round(rnorm(n_subj, 50, 8), 1),
+  u         = rnorm(n_subj, 0, 3)
+)
+long_cfb <- tidyr::expand_grid(subj, visit = factor(1:3)) |>
+  mutate(
+    v   = as.integer(visit),
+    chg = -1.0 * v - 1.5 * v * (treatment == "active") +
+          0.3 * (base - 50) + u + rnorm(n(), 0, 2 + 0.5 * v),
+    chg = round(chg, 2)
+  ) |>
+  select(subject, treatment, visit, base, chg)
+```
 
 ```sas
-proc mixed data = work.long method = reml;
+proc mixed data = work.long_cfb method = reml;
   class subject visit treatment;
-  model y = treatment visit treatment*visit / ddfm = kr solution;
+  model chg = base treatment visit treatment*visit base*visit
+              / ddfm = kr solution;
   repeated visit / subject = subject type = un;
   lsmeans treatment*visit / diff cl;
 run;
@@ -779,11 +814,37 @@ R equivalent:
 #| eval: !expr requireNamespace("mmrm", quietly = TRUE)
 library(mmrm)
 
-fit_mmrm <- mmrm(y ~ treatment * visit + us(visit | subject),
-                 data = long, method = "Kenward-Roger",
+fit_mmrm <- mmrm(chg ~ base * visit + treatment * visit +
+                   us(visit | subject),
+                 data = long_cfb, method = "Kenward-Roger",
                  vcov = "Kenward-Roger-Linear")
-emmeans::emmeans(fit_mmrm, ~ treatment | visit) |>
+mmrm_diffs <- emmeans::emmeans(fit_mmrm, ~ treatment | visit) |>
   pairs(reverse = TRUE)
+mmrm_diffs
+```
+
+```{r}
+#| label: sas-mmrm-guard
+#| include: false
+#| eval: !expr requireNamespace("mmrm", quietly = TRUE)
+# The paragraph below reports PROC MIXED's results from a run on SAS
+# OnDemand (2026-11-29) on these simulated data; stop the render if
+# the R fit no longer reproduces them.
+sas_est <- c(-0.9420336, -4.5737822, -5.1447303)
+sas_se  <- c(1.1972604, 1.1169561, 1.0976194)
+d_mmrm  <- as.data.frame(mmrm_diffs)
+stopifnot(
+  max(abs(d_mmrm$estimate - sas_est) / abs(sas_est)) < 1e-6,
+  max(abs(d_mmrm$SE - sas_se) / sas_se) < 1e-4,
+  all(abs(d_mmrm$df - 57) < 0.01)
+)
+fit_mmrm_default <- mmrm(chg ~ base * visit + treatment * visit +
+                           us(visit | subject),
+                         data = long_cfb, method = "Kenward-Roger")
+se_ratio <- as.data.frame(
+  pairs(emmeans::emmeans(fit_mmrm_default, ~ treatment | visit),
+        reverse = TRUE))$SE / sas_se
+stopifnot(all(se_ratio < 1), all(se_ratio > 0.97))
 ```
 
 The two sides agree on the fitted model only because three
@@ -792,18 +853,28 @@ and `us()`), the estimation method (REML in both), and the
 Kenward-Roger adjustment, which corrects both the standard errors
 and the degrees of freedom (`DDFM = KR` in SAS;
 `method = "Kenward-Roger"` with
-`vcov = "Kenward-Roger-Linear"` in R). The `vcov` setting matters
-only for an unstructured covariance. There, `mmrm`'s default
-Kenward-Roger computation differs from SAS's, and the `mmrm`
-documentation recommends the linear form to match SAS. Checked on
-this chapter's data, the default gave standard errors one to three
-percent smaller than `PROC MIXED`; the linear form agreed with it
-to six digits. If you leave out `DDFM = KR`, SAS
-uses the between-within method. With `TYPE = UN` and no `RANDOM`
+`vcov = "Kenward-Roger-Linear"` in R). Run on SAS OnDemand on
+2026-11-29, `PROC MIXED` gave treatment differences of -0.942,
+-4.574, and -5.145 at the three visits, on 57 degrees of freedom.
+The `mmrm` fit above agrees to about seven significant digits in
+the estimates and five in the standard errors. The `vcov` setting
+matters only for an unstructured covariance. There, `mmrm`'s
+default Kenward-Roger computation differs from SAS's, and the
+`mmrm` documentation recommends the linear form to match SAS. On
+these data the default gave standard errors one to two percent
+smaller than `PROC MIXED`. If you leave out `DDFM = KR`, SAS uses
+the between-within method. With `TYPE = UN` and no `RANDOM`
 statement, that method gives every effect the between-subject
 degrees of freedom. If you leave out `method =`, `mmrm` uses
 Satterthwaite's. The estimates agree either way. The confidence
 intervals and p-values do not.
+
+Both programs evaluate the least-squares means at the mean
+baseline value. In SAS that is the `LSMEANS` default for a
+continuous covariate; in R it is the `emmeans` default. Change
+either default and the two stop agreeing on the means, though not
+on the differences, because the model includes no
+baseline-by-treatment interaction.
 
 ::: {.callout-tip title='Verification'}
 Without SAS, check the MMRM against an independent R
@@ -814,7 +885,8 @@ an unstructured correlation and a separate variance per visit.
 #| label: sas-mmrm-verify
 #| eval: !expr requireNamespace("mmrm", quietly = TRUE)
 fit_gls <- nlme::gls(
-  y ~ treatment * visit, data = long, method = "REML",
+  chg ~ base * visit + treatment * visit, data = long_cfb,
+  method = "REML",
   correlation = nlme::corSymm(form = ~ as.integer(visit) | subject),
   weights = nlme::varIdent(form = ~ 1 | visit)
 )
@@ -825,7 +897,8 @@ cbind(mmrm = coef(fit_mmrm), gls = coef(fit_gls))
 
 Agreement between two R packages is evidence that `mmrm` fit the
 model you specified. Agreement with SAS still has to be checked
-on SAS output, against the same three settings.
+on SAS output, against the same three settings, as the paragraph
+above records.
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -840,9 +913,9 @@ only a `REPEATED` statement uses the between-within method. Your
 SAS, and in `mmrm` use `method = "Kenward-Roger"` with
 `vcov = "Kenward-Roger-Linear"`, because the default
 Kenward-Roger computation does not match SAS for an unstructured
-covariance. The intervals should then agree. Equal estimates with unequal intervals point at
-the degrees of freedom or the covariance structure, not the mean
-model.
+covariance. The intervals should then agree. Equal estimates with
+unequal intervals point at the degrees of freedom or the
+covariance structure, not the mean model.
 :::
 
 ## Survival analysis on the HF-HOME ADTTE {#sec-sas-survival}
@@ -1351,6 +1424,116 @@ results <- read_xpt(results_path)
 gt::gt(results) |>
   gt::fmt_number(columns = c(Estimate, StdErr, HR), decimals = 3)
 ```
+
+### Comparing across the boundary
+
+The commonest reason an R-first analyst meets SAS on the job is
+validation. One programmer derives an `ADTTE` in R, a second derives
+it independently in SAS, or the reverse, and the two datasets are
+compared value by value (@sec-cdisc-industry). In SAS the
+comparison is `PROC COMPARE`. Its inputs need a shared key and the
+same variable names. Here the primary dataset is the R derivation
+above, keyed by a sequence number so that the upload carries no
+subject identifier. The QC dataset stands in for a second
+programmer's work: it follows the same specification, except that
+it censors subjects lost to follow-up at day 30 instead of at their
+last contact, a misreading that real QC finds often.
+
+```{r}
+#| label: sas-compare-inputs
+primary_tte <- adtte_out |>
+  arrange(USUBJID) |>
+  mutate(SUBJN = row_number()) |>
+  select(SUBJN, TRT01P, AVAL, CNSR)
+qc_tte <- primary_tte |>
+  mutate(AVAL = if_else(CNSR == 2L, 30, AVAL))
+
+write_xpt(primary_tte, file.path(xpt_dir, "adtte_pr.xpt"),
+          version = 5, name = "ADTTE")
+write_xpt(qc_tte, file.path(xpt_dir, "adtte_qc.xpt"),
+          version = 5, name = "ADTTEQC")
+n_unequal <- sum(primary_tte$AVAL != qc_tte$AVAL)
+n_unequal
+```
+
+In SAS, with both files uploaded:
+
+```sas
+libname pr xport '/home/u99999999/adtte_pr.xpt';
+libname qc xport '/home/u99999999/adtte_qc.xpt';
+proc compare base = pr.adtte compare = qc.adtteqc
+             listall criterion = 1e-8;
+  id subjn;
+run;
+```
+
+`BASE =` is the dataset taken as correct and `COMPARE =` the one
+checked against it; `ID` names the key, on which both must be
+sorted; `LISTALL` lists every observation and variable found in
+only one dataset; `CRITERION =` sets the tolerance for calling two
+numbers equal. Run on SAS OnDemand on 2026-11-29, the output
+contained these sections (abridged):
+
+```
+Listing of Common Variables with Differing Attributes
+  Variable  Dataset     Type  Length  Label
+  AVAL      PR.ADTTE    Num        8  Analysis Value (days)
+            QC.ADTTEQC  Num        8
+
+Number of Observations in Common: 2432.
+Number of Observations with Some Compared Variables Unequal: 146.
+Number of Observations with All Compared Variables Equal: 2286.
+
+Values Comparison Summary
+  Number of Variables Compared with All Observations Equal: 2.
+  Number of Variables Compared with Some Observations Unequal: 1.
+  Total Number of Values which Compare Unequal: 146.
+
+Value Comparison Results for Variables
+        ||  Analysis Value (days)
+        ||       Base    Compare
+ SUBJN  ||       AVAL       AVAL      Diff.     % Diff
+    61  ||     6.0000    30.0000    24.0000   400.0000
+    78  ||     6.0000    30.0000    24.0000   400.0000
+```
+
+Read it from the top. The attributes section finds a difference
+that is not in any value: the QC dataset lost the label on `AVAL`.
+A submission dataset's labels are part of its specification, so
+this is a finding too. The observation summary says every subject
+is in both datasets and `r n_unequal` differ. The values summary
+locates every difference in one variable, and the listing shows
+the pattern: each unequal row has `AVAL = 30` on the QC side. That
+points straight at the lost-to-follow-up rule. Two outputs that
+agree exactly print 'No unequal values were found. All values
+compared are exactly equal.'
+
+The R side of the same check is one call:
+
+```{r}
+#| label: sas-compare-r
+waldo::compare(primary_tte, qc_tte, x_arg = "primary",
+               y_arg = "qc", max_diffs = 3)
+```
+
+```{r}
+#| label: sas-compare-guard
+#| include: false
+# The SAS excerpt above (146 unequal values, all in AVAL, AVAL = 30
+# on the QC side, and a lost label) was produced from these data.
+stopifnot(
+  n_unequal == 146,
+  all(qc_tte$AVAL[primary_tte$AVAL != qc_tte$AVAL] == 30),
+  identical(primary_tte$CNSR, qc_tte$CNSR),
+  !is.null(attr(primary_tte$AVAL, "label")),
+  is.null(attr(qc_tte$AVAL, "label"))
+)
+```
+
+`waldo` reports the same two findings, the label and the values,
+in R's terms. Whichever language each side uses, the comparison has
+to be at least this strict: the same key, every variable, labels
+as well as values, and a stated tolerance.
 
 ### Exercises
 
