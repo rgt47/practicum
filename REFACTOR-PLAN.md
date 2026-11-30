@@ -4077,6 +4077,113 @@ study groups') was read by the agent through a summarizing fetch
 because jamanetwork.com blocks scripts; the swap itself is
 confirmed by the two PubMed abstracts.
 
+### 14.13 Phase Q implementation record (2026-11-29)
+
+Branch `refactor/phase-q`, one commit. Two agents worked from one
+brief (`scratchpad/phase-q/BRIEF.md`) on disjoint files, without
+rendering; the lead edited every shared file and ran the render.
+
+**Instructor guide (decision 31a; R1-281, R1-282, R1-283, R1-284 in
+part, R1-285).** G went from 1,303 lines and 10,848 words to about
+556 lines and 4,590 words. Its per-chapter source and revision notes
+moved verbatim to `docs/instructor-notes.md` (checked by diff
+against commit `20f1b99`). The new G has 'Running the course' (a
+three-column schedule, Q1, Q2, and the core, whose core column was
+checked by script against the preface and whose Q2 column follows
+the capstone's own schedule; a week-0 checklist pointing to Before
+You Start; a table of the exercises that need GitHub, Docker, SAS,
+or another account, found by a scripted scan and read by hand),
+'Assessment' (what to grade, three policies for printed keys, the
+two rubrics; variant data with a different HF-HOME seed verified by
+running the generator, though no solution was rerun on a variant),
+'Chapter notes' (one paragraph per chapter; difficulties labeled as
+inferred, since no course has used this edition), and 'Verification
+status as of 2026-11-29' (19 rows replacing the to-dos). R1-282(e),
+preparation time per chapter, is not met: the old notes gave none.
+The core-to-capstone sentence includes @sec-functions as the review
+asked, though no capstone milestone cites it. 18's promise of 'a
+downloadable SAP skeleton' was removed.
+
+**Appendix E and `zzrctsim` (decision 28a; R1-276, R1-277).**
+
+- *Cross-check (the condition decision 28 set).* On the section's
+  own 2,000 replicates (seed 20261011), the hand formulas,
+  `rsimsum::simsum()` 0.13.1, and `zzrctsim::compute_performance()`
+  0.2.0.9000 (commit 83af758) agree on bias, empirical SE, coverage,
+  and their MCSEs to within 1.4e-17; `zzrctsim`'s 338 tests pass.
+  Scripts and output in `scratchpad/phase-q/e06-crosscheck.*`.
+- *06.* A new subsection computes the measures with `rsimsum` and
+  asserts agreement with the hand formulas (always runs); a callout
+  'A tested alternative: zzrctsim' discloses the package and runs
+  only when it is installed, like 18's `zzpower` chunks. The section
+  was re-knit standalone with and without `zzrctsim` installed. The
+  coverage sentence now says the Wald interval sits slightly below
+  0.95 at this sample size (the agent computed 0.9415 exactly at
+  n = 30). `rsimsum` 0.13.1 and its dependency `ggridges` 0.5.7 were
+  added to `renv.lock` with `renv::record()`; `lockfile_read()`
+  parses the result.
+- *E.* 'What the book depends on' now says no chapter requires the
+  lab's software and names the two conditional exceptions (18's
+  `zzpower`, 06's `zzrctsim`). The prose entries became one table
+  (`@tbl-lab-software`, 12 rows: version, tests, comparison, status,
+  used in), October results labeled 'when last checked (October
+  2026)', with four known-defect notes; nof1power and zzworld moved
+  to one line. Judgment calls to confirm: `zzobj2fig`, `zzfisher`,
+  and `zzedc` are marked 'Not used' (no chapter mentions them);
+  `zzcollab` is 'Mention (optional section)'.
+- *Version discrepancy.* 14.10 recorded zztable1 0.8.0, zzpower
+  0.7.0, and zzedc 1.1.0 installed; the DESCRIPTION files say 0.7.0,
+  1.1.0, and 0.8.0, and the installed library has zztable1 0.7.0 and
+  zzedc 0.8.0. 14.10 likely transposed them; E uses DESCRIPTION.
+
+**Glossary (R1-278).** Twenty entries added (HF-HOME, container,
+CRAN, Dockerfile, checksum, GitHub Actions, pre-commit hook, YAML,
+API, SQL, FDA, ICH, intention-to-treat, NIH, CDISC, MCSE, trusted
+research environment, coding agent, LLM, MCP), eleven entries given
+a 'See' pointer, and every entry linked once, at its first prose use
+in the chapter that develops it, plus every bold glossary term at
+its first use. Reachable entries: 26 of 107 before, 115 of 127
+after. The twelve still unlinked are terms used only in code or
+headings (for example `freeze`, `renv`, `spin`/`purl`).
+
+**Acronyms (R1-098; decision 41 below).** A script flagged the first
+use of 45 acronyms in each numbered chapter without an expansion at
+or before it. 43 were expanded automatically and the results read
+by hand; 14 automatic expansions were corrected (missing articles,
+nested parentheses, and three places where the text already
+expanded the acronym in a form the script missed). Twelve
+acronyms appear in a chapter only in table cells and are left. The
+LLM prompt convention now expands LLM. 'CI' is not used in both
+senses in any chapter; the glossary entry for continuous
+integration says so.
+
+**Credits and TODOs (R1-292).** `images/build-cover.py` regenerates
+`cover.png` pixel for pixel (verified), so the credits page now
+records the cover as original work, CC BY 4.0, typeset in Avenir.
+The in-house tools line lists the tools the book mentions, with the
+licenses their DESCRIPTION files state. A new pre-render check,
+`tools/check-todo.sh`, fails the build on `TODO` or `FIXME` in a
+chapter (tested against a planted marker).
+
+**Decision made during the phase.**
+
+| # | Decision | Resolution |
+|---|---|---|
+| 41 | Acronyms exempt from house rule 3 | CSV, PDF, HTML, URL, JSON, and YAML are format names a first-year reader meets before this book; they are not expanded. Every other acronym is expanded at first prose use in each chapter. Recorded by the lead; the author may reopen it. |
+
+**Render.** Clean (HTML and PDF; no warnings, unresolved references,
+or entities); 1,377 pages, down 7 from Phase O. The guide lost
+about 6,200 words, but the glossary entries, the `rsimsum`
+subsection, and the acronym expansions took back most of the 30
+pages the plan expected.
+
+**Not done.** Preparation times per chapter (R1-282e). The book's
+own CI workflow still grants `contents: write` and a job-wide
+`GITHUB_PAT` (R1-283 asks for a fix; the workflow is the shared
+zzcollab one). The canonical Dockerfile has not been built since
+Phase P moved it to R 4.6.1 and Quarto 1.11.9. The Ohm epigraph in
+the guide's verification table was not checked against the article.
+
 ## Principal sources
 
 - Dunlosky, J., et al. (2013). Improving students' learning with

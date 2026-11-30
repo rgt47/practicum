@@ -11,7 +11,7 @@ length of stay falls in a plausible range fails on the first run
 after the change. This chapter is about writing that line. It is
 also about finding out whether the tests you already have would
 notice anything at all. Finally, it is about running them, through
-continuous integration, on a clean machine every time the code
+[**continuous integration**](F-glossary.qmd#gloss-continuous-integration), on a clean machine every time the code
 changes.
 
 ::: {.bookepigraph}
@@ -70,10 +70,10 @@ and `knitr` installed.
 - Write `tinytest` unit tests that assert values, boundaries, and
   errors, not only the shape of the output.
 - Build a small fixture that exercises every branch of a cleaning
-  function, and pair it with an integration test on the real file.
+  function, and pair it with an [**integration test**](F-glossary.qmd#gloss-integration-test) on the real file.
 - Show that a test suite would catch a bug by planting one
   (mutation testing).
-- Read and write a GitHub Actions workflow that restores
+- Read and write a [**GitHub Actions**](F-glossary.qmd#gloss-github-actions) workflow that restores
   `renv.lock`, runs the tests with an exit status that fails the
   job, and renders the report.
 - Find the cause of a red run from the first error in its log, and
@@ -104,8 +104,8 @@ answers are in @sec-quiz-answers-20.
 
 1. Why would you test a one-off data analysis script that will
    only ever run on a single dataset?
-2. What is the difference between a unit test, an integration
-   test, and an end-to-end test in the context of a data analysis
+2. What is the difference between a [**unit test**](F-glossary.qmd#gloss-unit-test), an integration
+   test, and an [**end-to-end test**](F-glossary.qmd#gloss-end-to-end-test) in the context of a data analysis
    pipeline?
 3. What is continuous integration, and why is 'it renders on my
    machine' an insufficient guarantee that a collaborator can
@@ -333,7 +333,7 @@ Either is defensible. Left untested, the behavior is whatever
 ## Structure versus correctness {#sec-testing-correctness}
 
 A test that the result 'is a tibble of the right shape' is a
-structural check, not a test of correctness. A test that a
+[**structural check**](F-glossary.qmd#gloss-structural-correctness-assertion), not a test of correctness. A test that a
 regression coefficient on a known synthetic dataset equals the
 closed-form answer, or that a cell survives the pipeline unchanged,
 is a test of correctness. Write both, and do not mistake the first
@@ -795,7 +795,7 @@ ten-row fixture.
 
 ### Exercises
 
-3. Replace the tautological test, `expect_equal(foo(1), foo(1))`,
+3. Replace the [**tautological test**](F-glossary.qmd#gloss-tautological-test), `expect_equal(foo(1), foo(1))`,
    with an assertion that fails against `foo <- function(x) 42`
    while passing against a correct implementation that doubles its
    argument.
@@ -928,7 +928,7 @@ change. How does a reviewer verify that, and why does it matter?
 **Answer.** Run `styler::style_file()` (or `air format`) on the
 pre-change version of the file and diff that against the
 post-change version. What remains is the substantive change.
-Without a pre-commit hook, exactly this situation recurs on every
+Without a [**pre-commit hook**](F-glossary.qmd#gloss-pre-commit-hook), exactly this situation recurs on every
 pull request that touches a file nobody has run the formatter on
 yet. A reviewer who skips the check because the diff 'looks like
 formatting' is trusting the author's unverified claim about their
@@ -1527,7 +1527,7 @@ numbers so that CI catches the change next time.
    but absent from the lockfile. (b) A chunk reads
    `data/derived/cohort.rds`, a file listed in `.gitignore`. (c)
    The primary analysis computes a median where the plan specifies
-   a mean. (d) Someone pastes an API token into the workflow file.
+   a mean. (d) Someone pastes an application programming interface (API) token into the workflow file.
 
 ::: {.callout-note collapse='true' title='Solution'}
 (a) Not the restore, which succeeds because it installs only what
@@ -1692,7 +1692,8 @@ print 0. With a failing test planted, it should print 1, as in
 run turns green. What has the green check stopped proving?
 
 **Answer.** That the analysis reproduces with the package versions
-in `renv.lock`. The run now tests whatever versions CRAN serves
+in `renv.lock`. The run now tests whatever versions the Comprehensive R Archive
+Network (CRAN) serves
 today. A result that changed because a dependency changed would
 pass without notice. That is the silent regression @sec-renv
 exists to prevent. Find out why the restore failed (usually a

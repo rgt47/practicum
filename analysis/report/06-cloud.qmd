@@ -53,11 +53,12 @@ pipeline_diagram('environment')
 **You'll need.** @sec-shell for SSH (Secure Shell) and the command
 line, and
 @sec-docker for container images, which this chapter runs on a
-cluster and on a cloud instance. The executed examples use base R
-and `purrr`:
+cluster and on a cloud instance. The executed examples use base R,
+`purrr`, and `rsimsum`:
 
 ```r
 library(purrr)
+library(rsimsum)
 ```
 
 **You'll be able to.**
@@ -429,7 +430,7 @@ c(replicates = nrow(sims), power = power_hat, mc_se = mc_se)
 ```
 
 The estimate from `r nrow(sims)` replicates is
-`r round(power_hat, 3)`, with a Monte Carlo standard error of
+`r round(power_hat, 3)`, with a [**Monte Carlo standard error**](F-glossary.qmd#gloss-mcse) of
 `r round(mc_se, 3)`. The analytic power at this sample size is
 `r sprintf('%.3f', power_exact)`. A real study runs enough
 replicates to make the Monte Carlo standard error small relative
@@ -594,7 +595,7 @@ enough to trust.
 ### Monte Carlo error on a performance measure
 
 A simulation study estimates a performance measure, such as bias or
-coverage, from a finite number of replicates, `r`'`nsim`'`. Like
+coverage, from a finite number of replicates, $n_{\text{sim}}$. Like
 any estimate from a finite sample, it has its own standard error,
 the *Monte Carlo standard error* (MCSE). Reporting a performance
 measure without its MCSE is like reporting a trial's risk
@@ -718,7 +719,8 @@ error `r sprintf('%.3f', mcse_coverage)`), which is
 `r if (z_coverage < 0) 'below' else 'above'` the nominal 0.95 and
 within the range simulation noise produces. For a confidence
 interval built from the normal approximation at this sample size,
-coverage should sit close to 0.95. The same rule applies to it as
+coverage should sit close to 0.95, and slightly below it, because
+the approximation undercovers a little in small samples. The same rule applies to it as
 to bias: a coverage several MCSEs from 0.95 is a reason to
 investigate, and it becomes evidence of a real problem with the
 method when it persists under a fresh seed and more replicates. In
@@ -737,6 +739,155 @@ guards the combination step in the same way. The MCSE formulas
 above do not change when the replicates come from forty cluster
 tasks instead of one `for` loop. What changes is how fast `n_sim`
 can grow large enough to make the MCSEs small.
+
+### The same measures with `rsimsum`
+
+The hand formulas show the mechanics. A study with several
+methods and scenarios should not recompute them in fresh code for
+every table, because each recomputation is another place for an
+error. The `rsimsum` package [@gasparini2018rsimsum] implements
+the performance measures of @morris2019using, each with its MCSE.
+It reads a data frame with one row per replicate, and its
+`methodvar` and `by` arguments add the methods and scenarios of a
+larger study. It takes the estimate, its standard error for the
+measures that use one, and the interval limits when the intervals
+are not the normal-approximation ones. The loop above kept the interval but
+not the standard error, so the standard error is recovered from
+the interval's width. `simsum()` reserves some column names,
+including `est`, `lower`, and `upper`, which is why the columns
+are renamed:
+
+```{r}
+#| label: cloud-ademp-rsimsum
+sim_reps <- data.frame(
+  theta_hat = draws["est", ],
+  se = (draws["upper", ] - draws["lower", ]) / (2 * qnorm(0.975)),
+  ci_lo = draws["lower", ],
+  ci_hi = draws["upper", ]
+)
+perf_rs <- rsimsum::simsum(sim_reps, estvarname = 'theta_hat',
+                           se = 'se', true = true_rd,
+                           ci.limits = c('ci_lo', 'ci_hi'))
+summary(perf_rs, stats = c('bias', 'empse', 'cover'))
+```
+
+```{r}
+#| label: cloud-ademp-rsimsum-check
+#| include: false
+# The sentence 'differ from the values computed by hand ... by
+# floating-point rounding only' depends on this.
+rs_summ <- perf_rs$summ
+rs_pick <- function(stat, col) rs_summ[rs_summ$stat == stat, col]
+rs_vals <- c(rs_pick('bias', 'est'), rs_pick('empse', 'est'),
+             rs_pick('cover', 'est'), rs_pick('bias', 'mcse'),
+             rs_pick('empse', 'mcse'), rs_pick('cover', 'mcse'))
+hand_vals <- c(bias_hat, emp_se, coverage_hat,
+               mcse_bias, mcse_se, mcse_coverage)
+rs_max_diff <- max(abs(rs_vals - hand_vals))
+stopifnot(length(rs_vals) == 6, rs_max_diff < 1e-10)
+```
+
+The six numbers, three measures and their MCSEs, differ from the
+values computed by hand above by at most
+`r format(signif(rs_max_diff, 2))`, that is, by floating-point
+rounding only. That agreement is the reason to trust the package
+for the measures the section did not compute by hand. Use a
+package such as `rsimsum` for the report, and keep a hand
+calculation on one scenario as its check.
+
+```{r}
+#| label: cloud-ademp-zzrctsim-available
+#| include: false
+has_zzrctsim <- requireNamespace('zzrctsim', quietly = TRUE)
+zzrctsim_note <- if (has_zzrctsim) {
+  'in this build it ran'
+} else {
+  'it was not installed for this build, so the code is shown only'
+}
+```
+
+::: {.callout-note title='A tested alternative: zzrctsim'}
+`zzrctsim` is the author's lab package (@sec-lab-software). It is
+installed from GitHub rather than the Comprehensive R Archive
+Network (CRAN) and is maintained by one
+person. Nothing in this chapter depends on it, and a reader who
+skips this box loses nothing. It is shown because it was built
+around the ADEMP plan: a study cannot be run without declaring its
+estimand and the estimand's true value, and every performance
+measure it reports carries an MCSE. It was written for
+longitudinal trials. However, `run_simulation()`
+accepts any generator and analysis function, so the binomial study
+above takes a few lines. The chunk runs only where `zzrctsim` is
+installed (`requireNamespace('zzrctsim')`); `r zzrctsim_note`.
+
+```{r}
+#| label: cloud-ademp-zzrctsim
+#| eval: !expr requireNamespace('zzrctsim', quietly = TRUE)
+# Optional: requires the in-house zzrctsim package.
+res_zz <- zzrctsim::run_simulation(
+  B = n_sim,
+  generate = function() rbinom(2, n_per_arm_small, c(0.25, 0.20)),
+  analyze = list(wald = function(y) {
+    p_hat <- y / n_per_arm_small
+    est <- p_hat[1] - p_hat[2]
+    se <- sqrt(sum(p_hat * (1 - p_hat)) / n_per_arm_small)
+    zzrctsim::fit_result(estimate = est, se = se,
+                         p_value = 2 * pnorm(-abs(est / se)))
+  }),
+  estimand = zzrctsim::estimand('risk difference', true_rd)
+)
+perf_zz <- zzrctsim::compute_performance(res_zz)
+perf_zz[perf_zz$measure %in% c('bias', 'emp_se', 'coverage'), ]
+```
+
+```{r}
+#| label: cloud-ademp-zzrctsim-check
+#| include: false
+#| eval: !expr requireNamespace('zzrctsim', quietly = TRUE)
+# The sentences 'differ ... by Monte Carlo error' and 'reproduces
+# ... to within' depend on this.
+zz_own <- function(m, col) perf_zz[perf_zz$measure == m, col]
+z_own_bias <- (zz_own('bias', 'estimate') - bias_hat) /
+  sqrt(zz_own('bias', 'mcse')^2 + mcse_bias^2)
+z_own_cover <- (zz_own('coverage', 'estimate') - coverage_hat) /
+  sqrt(zz_own('coverage', 'mcse')^2 + mcse_coverage^2)
+zz_same <- zzrctsim::compute_performance(
+  data.frame(method = 'wald', estimate = sim_reps$theta_hat,
+             se = sim_reps$se, ci_lower = sim_reps$ci_lo,
+             ci_upper = sim_reps$ci_hi,
+             p_value = 2 * pnorm(-abs(sim_reps$theta_hat /
+                                        sim_reps$se)),
+             converged = TRUE),
+  theta = true_rd)
+zz_pick <- function(m, col) zz_same[zz_same$measure == m, col]
+zz_vals <- c(zz_pick('bias', 'estimate'),
+             zz_pick('emp_se', 'estimate'),
+             zz_pick('coverage', 'estimate'),
+             zz_pick('bias', 'mcse'), zz_pick('emp_se', 'mcse'),
+             zz_pick('coverage', 'mcse'))
+zz_max_diff <- max(abs(zz_vals - hand_vals), abs(zz_vals - rs_vals))
+stopifnot(abs(z_own_bias) < 4, abs(z_own_cover) < 4,
+          length(zz_vals) == 6, zz_max_diff < 1e-10)
+```
+
+Its replicates are not the loop's. The package draws each from its
+own L'Ecuyer-CMRG substream, as @sec-cloud-hpc's job array does,
+so its run is an independent second study of the same design, not
+a copy of the numbers above. It also stores every replicate's
+random-number state, so a replicate that fails can be replayed
+exactly, and it records a failed fit as non-converged rather than
+stopping the run. Its limits are as plain: its built-in mechanisms
+generate continuous longitudinal and time-to-event outcomes, not
+binary ones, and it ships one reference analysis, an ANCOVA fit. The check that matters is on identical
+input. Given this section's
+`r format(n_sim, big.mark = ',')` replicates, its
+`compute_performance()` reproduces the
+three measures and their MCSEs from the hand formulas and from
+`rsimsum`
+`r if (has_zzrctsim) sprintf('to within %s in this build', format(signif(zz_max_diff, 2))) else 'to within 1e-10 when last checked (November 2026)'`.
+Its 338 tests passed when last run (November 2026), and they
+check bias and coverage within three MCSEs of known values.
+:::
 
 ::: {.callout-tip title='Verification'}
 Before trusting a simulation's MCSEs, confirm that the replicates

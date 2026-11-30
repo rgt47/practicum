@@ -16,147 +16,111 @@ visible in one place.
 
 ## What the book depends on, and what it does not
 
-The chapters were written so that a reader with none of
-this software installed can still do the work. Every
-technique the book teaches has a portable expression. That
-is, `renv`, Docker, Quarto, Git, and the tidyverse are the
-substance, and the tools below are conveniences built on
-them.
+No chapter requires any of this software. Every technique the
+book teaches has a portable expression: `renv`, Docker, Quarto,
+Git, and the tidyverse are the substance, and the tools below are
+conveniences built on them. A chapter that names one of these
+tools teaches the technique without it first, and names the
+community tool beside it. The one exception is a footnote in
+@sec-missing-further that mentions `zzmesoimpute` for values below
+a limit of detection and names no community package; censored
+maximum likelihood is also available in `survival::survreg()`.
 
-There are two exceptions. @sec-zzcollab is about `zzcollab`
-and cannot be separated from it, though its Five Pillars
-framing applies to any compendium. The two case studies
-(@sec-penguins, @sec-adni) use `zztable1` and `zzlongplot`
-for table and figure production. A reader without them
-should substitute `gtsummary` and plain `ggplot2`. Nothing in
-the analyses depends on the substitution.
+@sec-zzcollab assembles the compendium by hand
+(@sec-zzcollab-assemble) and audits it with tool-neutral checks
+(@sec-zzcollab-audit). It shows `zzcollab` in one optional
+section (@sec-zzcollab-optional), and nothing else in the book
+depends on that section. The case studies (@sec-penguins,
+@sec-adni) build their tables with `gtsummary` and their figures
+with `ggplot2`. They mention `zztable1` and `zzlongplot` as
+options, and their `zzcollab` and `zzlongplot` code is
+display-only. @sec-communicating states that `zztable1` is not
+used in the book's worked examples.
 
-Everything else is optional. Our aim is that wherever a
-chapter mentions one of these tools, it also names the
-portable alternative. A reader who ignores the tool then
-loses convenience rather than capability. Not every chapter
-meets that standard yet, and we plan to bring the rest into
-line.
+Two chapters execute lab software, and both do so conditionally.
+In @sec-analysis-plan, two chunks call `zzpower` beside base R
+and `pwr`. They run only where `zzpower` is installed, and each
+asserts that its answer agrees with base R; the prose before the
+first says whether it ran in the current build. In @sec-cloud-sim,
+the community package `rsimsum` computes the performance measures,
+and an optional box runs `zzrctsim` on the same study under the
+same condition. A build without `zzpower` or `zzrctsim` loses those
+chunks and nothing else.
 
-## Research infrastructure
+## Inventory and validation status
 
-**`zzcollab`** ([github.com/rgt47/zzcollab](https://github.com/rgt47/zzcollab)).
-A Docker-based research collaboration framework. Composes
-`rrtools`-style compendium layout, `renv`, and containers
-into one command-line workflow with profile-based project
-scaffolding. Treated at length in @sec-zzcollab.
+A lab tool appears beside the community tool, never in its place,
+only when it is *tested and trusted*: its test suite passes, its
+tests check the correctness of results and not only their
+structure, and on the same input its output agrees with the
+community tool's within a stated tolerance, verified by running
+both. Meeting all three is necessary for a **Feature**, a tool
+shown beside the community tool with the comparison reported, but
+not sufficient: the tool must also serve something a chapter
+teaches. A tool that fails any of the three gets at most a
+**Mention**: a sentence, a footnote, an
+optional section, or a display-only or conditional code block,
+after the technique has been taught without it. **Not used**
+means no chapter uses it.
 
-**`zzrenvcheck`** ([github.com/rgt47/zzrenvcheck](https://github.com/rgt47/zzrenvcheck)).
-Checks that packages used in source code are declared in
-`DESCRIPTION`, and, separately, that `DESCRIPTION` and
-`renv.lock` agree. By default it does not compare the code
-directly against the lockfile, and it does not follow indirect
-dependencies. It can therefore report success on a project that
-`renv::status()` would still flag. It complements `renv` as a
-quick, declaration-only check that needs no container or
-installed environment. However, `renv::status()` remains the
-authority before a release. Used in @sec-renv.
+The current versions in @tbl-lab-software were read from each
+package's `DESCRIPTION` file (or, for the two editor and shell
+plugins, their version strings) as of November 2026. The
+`zzrctsim` results were re-run as of November 2026. Every other
+test and comparison result is from when last checked (October
+2026), on the version in the 'tested' column, and was not re-run
+on the current version where the two differ. Each tool is at
+`github.com/rgt47/<name>`.
 
-**`zzgit`** ([github.com/rgt47/zzgit](https://github.com/rgt47/zzgit)).
-A zsh plugin replacing the `git add . && git commit -am`
-reflex with an interactive stage-and-commit: a Conventional
-Commits wizard and a confirmation before pushing to a
-protected branch. Secret scanning of the staged diff requires
-`gitleaks` to be installed separately. Without it, only a
-filename heuristic runs, and that heuristic will not catch a
-secret's contents. Discussed in @sec-git-solo.
+| Tool | Version: tested; current | Tests | Comparison with the community tool (result) | Status | Used in |
+|---|---|---|---|---|---|
+| `zzrctsim`: simulation of longitudinal trials | 0.2.0.9000; 0.2.0.9000 | 338 pass; bias and coverage checked within 3 MCSEs, MCSE formulas checked | `rsimsum` and the hand formulas, on the same 2,000 replicates: bias, empirical SE, coverage, and their MCSEs agree to within 1e-10 | Feature | @sec-cloud-sim (conditional) |
+| `zzlongplot`: longitudinal plots | 0.6.0; 0.6.0 | 312 pass; check interval arithmetic | `ggplot2` `stat_summary()`: HF-HOME NT-proBNP means and 95% bounds agree to 3 decimals in all 4 arm-by-visit cells | Feature | @sec-graphics, @sec-adni (display-only) |
+| `zzcollab`: compendium scaffolding | 0.2.0; 0.4.2 | 158 pass; mostly argument and Git handling | `rrtools`, `workflowr`: scaffold passes the chapter's pillar audit except the Git row | Mention (optional section) | @sec-zzcollab-optional; display-only in @sec-penguins, @sec-adni |
+| `zzrenvcheck`: declaration check | 0.8.0; 0.11.2 | 170 pass; parser tests check correctness | `renv::status()`: packages found match `renv::dependencies()`, but with the default `transitive = FALSE` it reported success while `renv::status()` listed 7 unrecorded packages | Mention | @sec-renv, @sec-zzcollab-optional |
+| `zzgit`: zsh commit plugin | 0.1.1; 0.1.1 | no test suite | `gitleaks` pre-commit hook: without `gitleaks` it committed an `.Renviron` holding a password | Mention | @sec-git-solo (footnote) |
+| `zzvim-R`: Vim and Neovim plugin | not recorded; 0.10.2 | 68 pass | `R.nvim`: renders through `rmarkdown::render()`, so `@fig-` cross-references stay literal | Mention | @sec-workstation |
+| `zztable1`: summary tables | 0.6.0; 0.7.0 | 600 pass; mostly structural | `gtsummary`, `table1`: counts, percentages, means, SDs, and p-values agree; missing-value row blank (note 1) | Mention | @sec-penguins, @sec-adni, @sec-communicating |
+| `zzpower`: power calculator | 1.1.0; 1.1.0 | 980 pass; exercise `pwr`, not `zzpower` | `power.prop.test`, `pwr`: HF-HOME design 1,092 per arm against 1,094 and 1,091.9; $d = 0.5$ t-test 64 against 63.77 (note 3) | Mention | @sec-analysis-plan (conditional) |
+| `zzmesoimpute`: below-detection-limit imputation | 0.2.0; 0.2.0 | 126 pass; MLE recovery tested | `survival::survreg`: censored MLE agrees within 2e-3 over 500 replicates | Mention | @sec-missing-further (footnote) |
+| `zzobj2fig`: LaTeX tables from R objects | 0.4.0; 0.4.0 | 337 pass; compile tests skipped | `summary(lm)`, `kableExtra`: cells agree; headers mangled (note 2) | Not used | none |
+| `zzfisher`: Fisher's exact test, $r \times 2$ | not recorded; 0.9.3 | 1,625 pass | `fisher.test`: agrees to 2e-13 | Not used | none |
+| `zzedc`: electronic data capture | 0.8.0; 0.8.0 | 3,232 of 3,235 pass; 3 stale UI-text tests | REDCap: no comparison possible; encryption and audit defects (note 4) | Not used | none |
 
-**`zzvim-R`** ([github.com/rgt47/zzvim-R](https://github.com/rgt47/zzvim-R)).
-A Vim and Neovim plugin linking the editor to an embedded R
-terminal: send a line, a visual selection, or a Quarto
-chunk, and render the document without leaving the editor.
-Mentioned in @sec-workstation.
+: The rgtlab software, its tests, and its agreement with the
+community tool. Versions as of November 2026; `zzrctsim` results
+as of November 2026; all other results when last checked (October
+2026). 'Conditional' means the chunks run only where the package
+is installed. {#tbl-lab-software tbl-colwidths="[16,11,16,30,10,17]"}
 
-## Reporting and presentation
+**Known defects.** Each was observed when last checked (October
+2026) on the tested version. None was re-tested on the current
+version.
 
-**`zztable1`** ([github.com/rgt47/zztable1](https://github.com/rgt47/zztable1)).
-Publication-quality summary tables with automatic format
-detection for LaTeX and HTML. Its counts, percentages, means,
-and p-values agree with `gtsummary`. However, when last checked
-(October 2026), it left the missing-value row blank instead of
-reporting the count. A table with missing data should therefore use
-`gtsummary` until that is fixed. The portable alternative is
-`gtsummary`.
-Mentioned in both case studies.
+1. `zztable1` left the missing-value row blank instead of
+   reporting the count. A table with missing data should use
+   `gtsummary` until that is fixed.
+2. `zzobj2fig` mangled some column headers in LaTeX output (for
+   example, `Std. Error` became `Std\_\_Error`). Check the
+   headers before using its output as-is.
+3. `zzpower`'s answers are close to `power.prop.test` and `pwr`
+   but not identical, because it uses a different approximation.
+   Omitting the second proportion silently substitutes a default
+   (0.30) rather than raising an error, and the default 10 percent
+   dropout adjustment returns a fractional sample size (1,213.5 per
+   arm for HF-HOME). Cross-check with base R, as
+   @sec-analysis-plan does.
+4. `zzedc`'s 'encrypted' database stored data in a plain SQLite
+   file. Its audit trail could be rewritten, by anyone with write
+   access to the database, so that it passed its own integrity
+   check. Neither functioned as a control. No validation package
+   or Validation Master Plan exists for it. Do not cite it as an
+   example of 21 CFR Part 11 compliance.
 
-**`zzlongplot`** ([github.com/rgt47/zzlongplot](https://github.com/rgt47/zzlongplot)).
-Longitudinal plots with grouping, change scores, and
-faceting, including CDISC-oriented regulatory themes. The
-portable alternative is `ggplot2` with `stat_summary`, which
-@sec-graphics shows explicitly. Used in @sec-adni.
-
-**`zzobj2fig`** ([github.com/rgt47/zzobj2fig](https://github.com/rgt47/zzobj2fig)).
-Generates LaTeX tables from data frames and statistical
-objects, and crops them to standalone PDF figures. Carries
-journal themes (APA, Nature, NEJM) and S3 methods for `lm`
-and `glm`. Its main entry point is `o2f()`. Table cells match
-`summary(lm)` and `kableExtra`. However, when last checked
-(October 2026), it mangled some column headers in LaTeX output
-(for example, rendering `Std. Error` as `Std\_\_Error`). Check the headers
-before using generated output as-is. Version 0.4.0,
-GitHub-only, with a single maintainer.
-
-## Statistical methods
-
-**`zzpower`** ([github.com/rgt47/zzpower](https://github.com/rgt47/zzpower)).
-An interactive Shiny power and sample-size calculator across
-two-group, paired, one-sample, two-proportion, and
-correlation designs, with power curves and downloadable
-reports. Its answers are close to `power.prop.test` and `pwr`
-but not identical, because it uses a different approximation.
-Cross-check with base R, as @sec-analysis-plan does. There are
-two traps as of October 2026. Omitting the second proportion
-silently substitutes a default rather than raising an error,
-and the default dropout adjustment returns a fractional sample
-size. Used in @sec-analysis-plan.
-
-**`nof1power`** ([github.com/rgt47/nof1power](https://github.com/rgt47/nof1power)).
-An early-stage scaffold for power analysis and Monte Carlo
-simulation for N-of-1 crossover trials, a design
-@sec-analysis-plan does not otherwise treat. In November
-2026 it exported no functions; the design is not yet
-implemented. Itself built as a `zzcollab` compendium.
-
-**`zzmesoimpute`** ([github.com/rgt47/zzmesoimpute](https://github.com/rgt47/zzmesoimpute)).
-Imputation for left-censored, below-detection-limit
-concentrations from multiplexed immunoassays, with a common
-interface across substitution, uniform draw,
-regression-on-order-statistics, censored maximum likelihood,
-and multiple imputation. Discussed in @sec-missing, where
-the point is that left censoring is not missingness.
-
-**`zzfisher`** ([github.com/rgt47/zzfisher](https://github.com/rgt47/zzfisher)).
-Fisher's exact test for $r \times 2$
-contingency tables, with tree-based and network-based
-algorithms implemented in R, C, and C++. Relevant to the
-sparse-table case @sec-ai-coding uses as its example of a
-plausibly-wrong statistic.
-
-## Domain and data collection
-
-**`zzedc`** ([github.com/rgt47/zzedc](https://github.com/rgt47/zzedc)).
-A Shiny electronic data capture system for clinical trials:
-authentication, entry forms, quality-control reports, and
-export. The setting @sec-acquisition describes when it says
-clinical data usually arrive from a capture system rather
-than as a file. When last checked (October 2026), its
-'encrypted' database stored data in a plain SQLite file. Its
-audit trail could also be rewritten, by anyone with write access
-to the database, so that it passed its own integrity check.
-Neither functioned as a control. No validation package or Validation Master Plan
-exists for it.
-Do not cite it as an example of 21 CFR Part 11 compliance.
-
-**`zzworld`** ([github.com/rgt47/zzworld](https://github.com/rgt47/zzworld)).
-Scoring for the WORLD item in cognitive assessment,
-computing edit distance between a response and the target
-word and integrating with MMSE totals. Narrow by design. No
-chapter uses it; it is listed for completeness.
+**Other lab software not used in this book:** `nof1power`, an
+early-stage scaffold for N-of-1 power analysis that exported no
+functions when last checked (November 2026), and `zzworld`, which
+scores the WORLD item of cognitive assessments.
 
 ## A caution about depending on any of it
 

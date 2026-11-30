@@ -3,8 +3,8 @@
 Terms are defined as this book uses them. Where a term has a
 broader meaning elsewhere, the definition here is the working
 one, and the chapter cross-reference is where it is developed.
-Entries are alphabetical within each heading. A term set in bold
-in a chapter links to its entry here.
+Entries are alphabetical within each heading. A term in bold at
+its first use in a chapter links to its entry here.
 
 ## Reproducibility and compendia
 
@@ -12,6 +12,13 @@ in a chapter links to its entry here.
 book treats as the minimum for a reproducible project:
 Dockerfile, `renv.lock`, `.Rprofile`, source code, and data. See
 @sec-zzcollab.
+
+[**HF-HOME.**]{#gloss-hf-home} The book's running study: a
+simulated multi-site randomized trial of home-health visits after
+heart-failure discharge, whose files are in
+`analysis/data/raw_data/hfhome/`. It runs from the intake
+conversation (@sec-team-science-intake) to the capstone
+(@sec-synthesis).
 
 [**Methods reproducibility.**]{#gloss-methods-reproducibility}
 The property that another analyst, given your code, data, and
@@ -21,7 +28,7 @@ which asks whether the finding holds in new data. See @sec-why.
 [**Provenance.**]{#gloss-provenance} The record of where a data
 object came from and what was done to it. A query, a script, and
 a dated extraction note are provenance; a file named
-`final_v3.csv` is not.
+`final_v3.csv` is not. See @sec-acquisition.
 
 [**Replication.**]{#gloss-replication} Repeating a study with new
 data to see whether the finding recurs. A reproducible analysis
@@ -40,10 +47,23 @@ Singularity) used on shared HPC systems, where Docker is usually
 unavailable because it requires root. It runs unprivileged and
 can build its image from a Docker image. See @sec-cloud-hpc.
 
+[**Container.**]{#gloss-container} A running instance of an image:
+an isolated process that sees the image's operating system,
+libraries, and files rather than the host's. See
+@sec-docker-model.
+
+[**CRAN.**]{#gloss-cran} The Comprehensive R Archive Network, the
+main repository of R packages and the default source for
+`install.packages()`. See @sec-renv.
+
 [**Docker image.**]{#gloss-docker-image} A built, immutable
 filesystem containing an operating system, system libraries, and
 R. A container is a running instance of an image. See
 @sec-docker.
+
+[**Dockerfile.**]{#gloss-dockerfile} The text file of instructions
+from which Docker builds an image: a base image, then each step
+that installs or copies something. See @sec-docker-canonical.
 
 [**Layer caching.**]{#gloss-layer-caching} Docker's reuse of
 unchanged build steps. Slow, stable layers belong early in a
@@ -67,12 +87,17 @@ library and records exact package versions in a lockfile. See
 [**`snapshot()` and `restore()`.**]{#gloss-snapshot-restore} The
 two halves of the `renv` cycle. `snapshot()` writes the current
 library state into the lockfile; `restore()` rebuilds a library
-to match a lockfile.
+to match a lockfile. See @sec-renv-cycle.
 
 ## Version control
 
 [**Branch.**]{#gloss-branch} A named line of development that can
 diverge from `main` and later be merged back. See @sec-git-solo.
+
+[**Checksum.**]{#gloss-checksum} A short fingerprint computed from
+a file's bytes, such as a SHA-256 hash. Any change to the file
+changes it, so a recorded checksum shows later that raw data are
+unchanged. See @sec-zzcollab.
 
 [**Commit.**]{#gloss-commit} A recorded snapshot of the project
 with a message explaining why the change was made. See
@@ -82,17 +107,29 @@ with a message explaining why the change was made. See
 Automated rebuilding and testing of the project on a fresh
 machine at every push, which proves the analysis runs from what
 is in the repository rather than from the state of anyone's
-laptop. See @sec-ci.
+laptop. See @sec-ci. Elsewhere in the book, as in most statistical
+writing, CI abbreviates confidence interval; each chapter says
+which it means at first use.
 
 [**Git.**]{#gloss-git} The distributed version-control system
 this book uses. It records the project's history as a sequence of
 commits, each recoverable, and GitHub hosts a shared copy. See
 @sec-git-solo.
 
+[**GitHub Actions.**]{#gloss-github-actions} GitHub's
+continuous-integration service: workflows, defined in YAML files
+under `.github/workflows/`, that run on GitHub's machines when
+code is pushed. See @sec-ci-anatomy.
+
 [**Merge conflict.**]{#gloss-merge-conflict} The state where two
 branches changed the same lines and Git cannot decide which to
 keep. Resolved by editing the marked region and committing. See
 @sec-git-teams.
+
+[**Pre-commit hook.**]{#gloss-pre-commit-hook} A script Git runs
+before it records a commit; if the script fails, the commit is
+refused. Used to run lint and secret checks automatically. See
+@sec-testing-style.
 
 [**Pull request.**]{#gloss-pull-request} A proposal to merge a
 branch, reviewed by a colleague and checked by CI before it is
@@ -111,7 +148,7 @@ displayed but not executed. See @sec-quarto.
 [**Cross-reference.**]{#gloss-cross-reference} A link such as
 `@fig-name` that resolves to a numbered figure, table, or
 section. An unresolved cross-reference is a build warning, not a
-silent failure.
+silent failure. See @sec-quarto-chunks.
 
 [**Float.**]{#gloss-float} A figure or table that LaTeX may move
 away from where it is declared, to avoid awkward white space and
@@ -135,11 +172,20 @@ functions. `spin()` turns an annotated R script into a document;
 `purl()` extracts the code from a document back into a script.
 See @sec-rmd-workflow.
 
+[**YAML.**]{#gloss-yaml} A plain-text format for structured
+settings, used for Quarto's front matter and `_quarto.yml` and for
+CI workflows. See @sec-quarto-reference.
+
 ## Data wrangling
 
 [**Anti-join audit.**]{#gloss-anti-join-audit} Using
 `anti_join()` to list the rows that failed to match, as a check
 on a join rather than a step in the pipeline. See @sec-joins.
+
+[**API.**]{#gloss-api} Application programming interface: a
+defined way for one program to request data or actions from
+another; in this book, usually a web service that returns JSON.
+See @sec-apis.
 
 [**Byte-order mark (BOM).**]{#gloss-byte-order-mark} Invisible
 bytes at the start of a text file marking its encoding. Whether
@@ -190,6 +236,9 @@ command's output to the next command's input. See
 and wide format, `pivot_longer()` and `pivot_wider()`. See
 @sec-wrangling-shapes.
 
+[**SQL.**]{#gloss-sql} Structured Query Language, the language for
+querying relational databases. See @sec-databases.
+
 [**Tidy data.**]{#gloss-tidy-data} A layout in which each variable
 is a column, each observation a row, and each type of
 observational unit a table. See @sec-wrangling.
@@ -214,7 +263,7 @@ departures from MAR. See @sec-missing-trials.
 
 [**Fraction of missing information (FMI).**]{#gloss-fmi} The share
 of the variance of an estimate attributable to missingness,
-reported alongside pooled results.
+reported alongside pooled results. See @sec-missing-mi.
 
 [**Last observation carried forward (LOCF).**]{#gloss-locf} Single
 imputation that holds a dropout at the last observed value. The
@@ -275,6 +324,20 @@ population, treatment conditions, variable, intercurrent events
 with their strategies, and population-level summary. See
 @sec-analysis-plan-estimands.
 
+[**FDA.**]{#gloss-fda} The United States Food and Drug
+Administration, which regulates drugs, biologics, and medical
+devices and receives the submissions of @sec-cdisc.
+
+[**ICH.**]{#gloss-ich} The International Council for Harmonisation
+of Technical Requirements for Pharmaceuticals for Human Use, whose
+guidelines regulators adopt, among them E6 (good clinical
+practice) and E9 (statistical principles). See @sec-analysis-plan.
+
+[**Intention-to-treat.**]{#gloss-intention-to-treat} Analyzing
+every randomized participant in the arm to which they were
+assigned, whatever treatment they received. It keeps the
+comparison that randomization created. See @sec-analysis-plan.
+
 [**Intercurrent event.**]{#gloss-intercurrent-event} An event
 after treatment starts that changes the interpretation or the
 existence of the outcome, such as nonadherence or death. Each
@@ -287,6 +350,10 @@ hypothetical, while on treatment, or principal stratum). See
 patients or clinicians, fixed in the SAP. An interval is read
 against both zero and the MCID to say what it rules out. See
 @sec-communicating-null.
+
+[**NIH.**]{#gloss-nih} The National Institutes of Health, the main
+United States funder of biomedical research, whose data-sharing
+and public-access policies @sec-federal covers.
 
 [**SAP.**]{#gloss-sap} Statistical analysis plan. Drafted without
 data access, tagged in version control, and amended only with a
@@ -302,13 +369,18 @@ back to it. See @sec-cdisc-adam.
 time-to-event, and adverse-event ADaM datasets. See
 @sec-cdisc-worked.
 
+[**CDISC.**]{#gloss-cdisc} The Clinical Data Interchange Standards
+Consortium, a non-profit that publishes the data standards, among
+them SDTM and ADaM, that the FDA requires in submissions. See
+@sec-cdisc.
+
 [**CRF.**]{#gloss-crf} Case report form, the instrument by which
 site staff record data. See @sec-cdisc.
 
 [**Define-XML, aCRF, SDRG, ADRG.**]{#gloss-define-xml} The
 metadata and documentation accompanying a submission: the
 machine-readable data definition, the annotated CRF, and the
-study and analysis data reviewer's guides.
+study and analysis data reviewer's guides. See @sec-cdisc.
 
 [**Domain.**]{#gloss-domain} An SDTM dataset on one topic, such as
 `DM` (demographics), `AE` (adverse events), or `LB` (laboratory
@@ -363,6 +435,11 @@ performance look better than any new data will confirm. See
 state between normal cognition and dementia; the ADNI case study
 predicts conversion from MCI to Alzheimer's disease. See
 @sec-adni-question.
+
+[**Monte Carlo standard error (MCSE).**]{#gloss-mcse} The standard
+error of a performance measure, such as bias or coverage,
+estimated by simulation. It shrinks as the number of replicates
+grows. See @sec-cloud-sim.
 
 [**Target trial.**]{#gloss-target-trial} The hypothetical
 randomized trial that would answer a causal question. Target-trial
@@ -422,6 +499,11 @@ method that removes eighteen specified categories of identifier,
 with no actual knowledge that the rest could identify anyone. The
 result is de-identified, not anonymous. See @sec-deident-pathways.
 
+[**Trusted research environment.**]{#gloss-tre} A secure computing
+environment in which approved analysts work on sensitive data that
+never leave it; only checked outputs are released. See
+@sec-deident-tre.
+
 ## Research ethics
 
 [**Aggregation harm.**]{#gloss-aggregation-harm} Harm from
@@ -458,12 +540,12 @@ Omitting data without disclosure is falsification. See
 
 [**End-to-end test.**]{#gloss-end-to-end-test} A test running raw
 data through to final outputs. Slow, broad, and the last line of
-defense.
+defense. See @sec-testing.
 
 [**Integration test.**]{#gloss-integration-test} A test running
 the whole pipeline on a small synthetic dataset. Catches
 composition bugs and silent filter and join errors, and has the
-best cost-benefit ratio for analysis code.
+best cost-benefit ratio for analysis code. See @sec-testing.
 
 [**Mutation testing.**]{#gloss-mutation-testing} Planting
 deliberate bugs (mutants) to see whether the test suite fails on
@@ -472,7 +554,7 @@ suite can detect. See @sec-testing-worked.
 
 [**Snapshot test.**]{#gloss-snapshot-test} A test comparing output
 against a recorded version, which detects change without
-asserting correctness.
+asserting correctness. See @sec-testing.
 
 [**Structural versus correctness
 assertion.**]{#gloss-structural-correctness-assertion} Checking
@@ -488,6 +570,19 @@ a function's output to itself. See @sec-testing-smells.
 input. Fast, narrow, and catches helper bugs. See @sec-testing.
 
 ## AI-assisted coding
+
+[**Coding agent.**]{#gloss-coding-agent} An LLM-based tool that
+reads a project's files, edits them, and runs commands in a loop,
+rather than returning a single answer to copy. See @sec-ai-coding.
+
+[**LLM.**]{#gloss-llm} Large language model: a model trained on
+text that generates text, including code, from a prompt. The
+book's 'LLM prompt' callouts cover chat interfaces and coding
+agents alike. See @sec-ai-coding.
+
+[**MCP.**]{#gloss-mcp} Model Context Protocol, an open standard
+for connecting models to tools and data sources. See
+@sec-ai-practice.
 
 [**Prompt injection.**]{#gloss-prompt-injection} Text in a file,
 web page, or README that an agent reads, written to instruct the
@@ -509,7 +604,8 @@ column, which is why plotting usually wants long format. See
 
 [**Alt text.**]{#gloss-alt-text} A short description of what a
 figure shows, read by screen readers. Required for informative
-images; decorative images take an empty description instead.
+images; decorative images take an empty description instead. See
+@sec-quarto-accessible.
 
 [**Faceting.**]{#gloss-faceting} Splitting one plot into small
 multiples by a grouping variable. See @sec-graphics.
@@ -538,8 +634,9 @@ change. See @sec-targets.
 ## Open publishing
 
 [**CC BY.**]{#gloss-cc-by} The Creative Commons Attribution
-license, permitting adaptation and commercial use with credit.
-The standard recommendation for open textbooks.
+license, permitting adaptation and commercial use with credit. The
+standard recommendation for open textbooks. See
+@sec-federal-licensing.
 
 [**dbGaP.**]{#gloss-dbgap} The NIH Database of Genotypes and
 Phenotypes, a controlled-access repository for studies that pair
@@ -561,3 +658,4 @@ citable handle for a deposited artifact. See @sec-federal.
 [**Open educational resource (OER).**]{#gloss-oer} A teaching work
 licensed to permit reuse, revision, and redistribution. Licenses
 forbidding derivative works do not qualify.
+ See the book's [license](index.qmd#license).
