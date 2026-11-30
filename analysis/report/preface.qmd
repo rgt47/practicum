@@ -4,8 +4,8 @@
 
 Consider three failures, each of which happens on real projects.
 A join of the HF-HOME visit records to the patient table
-silently duplicates rows, and the readmission rate in the report
-is computed over the wrong denominator. A package update between
+silently duplicates rows. The readmission rate in the report is
+then computed over the wrong denominator. A package update between
 submission and revision changes a function's default, and the
 revised estimate no longer matches the one the reviewers saw. A
 figure is built from an intermediate file that was not rebuilt
@@ -18,8 +18,8 @@ Such failures reach print. In 2018 *JAMA* published a randomized
 trial reporting that a self-management program for chronic
 obstructive pulmonary disease reduced hospitalizations and
 emergency visits. A year later the journal retracted it and
-published a replacement: a coding error had swapped the two
-arms, and the corrected analysis found more such visits in the
+published a replacement. A coding error had swapped the two
+arms. The corrected analysis found more such visits in the
 program arm, 1.40 per patient against 0.72, with no improvement
 in quality of life [@aboumatar2019notice; @aboumatar2019effect].
 Nothing in the code checked that the arm labels matched the
@@ -27,16 +27,17 @@ randomization.
 
 Graduate programs examine what can be examined, and the practice
 of analysis is hard to examine. There is no closed-form answer to
-how a project should be organized, and no problem set that
-separates a compendium a stranger can rebuild from a directory of
-scripts that produced the right numbers once. The practice is
-therefore learned by apprenticeship, from whoever supervises the
-first project. This book makes the apprenticeship explicit. It
-teaches the tools, the workflows, and the professional norms of
-reproducible work in biostatistics and health data science. We assume
-throughout that the reader is also studying a theory-heavy
-statistical computing course alongside this one, and we treat
-modeling as that course's territory rather than our own.
+how a project should be organized. Nor is there a problem set
+that separates a compendium a stranger can rebuild from a
+directory of scripts that produced the right numbers once. The
+practice is therefore learned by apprenticeship, from whoever
+supervises the first project. This book makes the apprenticeship
+explicit. It teaches the tools, the workflows, and the
+professional norms of reproducible work in biostatistics and
+health data science. We assume throughout that the reader is
+also studying a theory-heavy statistical computing course
+alongside this one. We treat modeling as that course's
+territory.
 
 ## Why now
 
@@ -48,48 +49,51 @@ a competent analyst is expected to do.
 requirement.** For two decades the case for reproducible
 analysis was made on scientific grounds
 [@peng2011reproducible; @goodman2016what]. It was widely read as
-good advice. It was not read as an obligation. That changed when
+good advice, though not as an obligation. That changed when
 funders made reproducibility a formal requirement. NIH's 2024
 Public Access Policy requires an accepted manuscript to be public
-on the day it is published, with no embargo, for manuscripts
-accepted on or after 1 July 2025. That policy implements a 2022
-White House memorandum [@usshi2022ostp] that asked every federal
-research funder to require immediate public access to
-publications and their data. In 2026 Congress reported that the
-White House was in the process of repealing the memorandum; the
-agency policies issued under it remain in force until the
-agencies change them. Since January 2023, every NIH application for
-research that generates scientific data has carried a Data
-Management and Sharing Plan, and the approved plan becomes a term
-of the award. For studies that began on or after 18 December 2016,
-the FDA has required new drug, generic drug, and certain biologics
-applications to use the data standards in its catalog, in practice
-those of CDISC. A graduate entering the field now will be asked, in their
-first year, to name a repository, produce a persistent
-identifier, and state how the computational environment will be
-preserved. A theory sequence does not prepare students to
-answer these questions. Yet the statistician is the team member
-most likely to be asked them. @sec-federal covers these policies
-directly, and the rest of the book is the technical answer to
-them.
+on the day it is published, with no embargo. It applies to
+manuscripts accepted on or after 1 July 2025. That policy
+implements a 2022 White House memorandum [@usshi2022ostp] that
+asked every federal research funder to require immediate public
+access to publications and their data. In 2026 Congress reported
+that the White House was in the process of repealing the
+memorandum. The agency policies issued under it remain in force
+until the agencies change them. Since January 2023, every NIH
+application for research that generates scientific data has
+carried a Data Management and Sharing Plan. The approved plan
+becomes a term of the award. The FDA has required new drug,
+generic drug, and certain biologics applications to use the data
+standards in its catalog. The requirement covers studies that
+began on or after 18 December 2016. In practice the standards are
+those of CDISC. In their first year, a graduate entering the
+field now will be asked to name a repository and to produce a
+persistent identifier. They will also be asked to state how the
+computational environment will be preserved. A theory sequence
+does not prepare students to answer these questions. Yet the
+statistician is the team member most likely to be asked them.
+@sec-federal covers these policies directly, and the rest of the
+book is the technical answer to them.
 
 **Large language models shifted the bottleneck from writing code
 to auditing it.** Current models can write working R for many of
-the exercises in this book, and for much of the analysis code a
-junior statistician is asked to write. Whether that makes an
-analyst faster is still being measured. In one randomized study,
-developers given an assistant finished a programming task 55.8
-percent faster [@peng2023impact]; in another, experienced
-developers working in their own projects took 19 percent longer
-with AI tools than without [@becker2025measuring]. Either way it
-changes what expertise consists of. The parts of the work a model does well are the
+the exercises in this book. They can also write working R for
+much of the analysis code a junior statistician is asked to
+write. Whether
+that makes an analyst faster is still being measured. In one
+randomized study, developers given an assistant finished a
+programming task 55.8 percent faster [@peng2023impact]. In
+another, experienced developers working in their own projects
+took 19 percent longer with AI tools than without
+[@becker2025measuring]. Either way it changes what expertise
+consists of. The parts of the work a model does well are the
 mechanical parts this book teaches quickly. The parts it does
 badly are the judgments this book spends most of its pages on. A
 model will not tell you that your discussion section overstates
-what your design supports. It will not tell you that the join
-you just wrote inflated the denominator. Nor will it tell you
-that the study was not powered for the subgroup you are about to
-report. It will, however, write the join. Increasingly, that
+what your design supports, or that the join you just wrote
+inflated the denominator. Nor will it tell you that the study was
+not powered for the subgroup you are about to report. It will,
+however, write the join. Increasingly, that
 code is written by an agent. An agent is a tool that reads the
 codebase, edits several files, and runs the result. It does more
 than a chat window that returns a single answer to copy. An
@@ -97,7 +101,7 @@ agent lets a mistake spread faster and further. The analyst is
 still responsible for catching it. If we ignored these tools,
 students would discover their failure modes on real projects.
 Teaching the tools without teaching verification would be worse.
-@sec-ai-coding addresses the question directly, and LLM prompt
+@sec-ai-coding addresses the question directly. LLM prompt
 callouts throughout the book sit beside the tasks they help with,
 each paired with an explicit verification step.
 
@@ -145,9 +149,9 @@ that their absence has a cost. The first is CDISC
 (@sec-cdisc). Graduates entering pharmaceutical and
 contract-research positions encounter SDTM and ADaM in their
 first week and find that no course prepared them. The second is
-SAS (@sec-sas), which remains the screening filter for a large
-share of United States industry positions, regardless of what
-one thinks of the language. Neither chapter argues that these
+SAS (@sec-sas). Whatever one thinks of the language, it remains
+the screening filter for a large share of United States industry
+positions. Neither chapter argues that these
 standards are good. Both argue that a graduate who cannot read
 them is shut out of work they are otherwise qualified for.
 
@@ -180,9 +184,9 @@ infrastructure.
   is framed around producing analyses that a collaborator can
   rerun and extend.
 - **Judgment is taught directly.** Every chapter names the
-  decisions its tools cannot make for you. These decisions
-  separate defensible practice from competent tool use.
-  Neither a package nor a model makes them for you.
+  decisions that neither its tools nor a model can make for you.
+  These
+  decisions separate defensible practice from competent tool use.
 - **AI-assisted workflows are covered.** Students now use large
   language models in their daily work, often through coding
   agents that read and edit a project directly. One chapter
@@ -249,8 +253,8 @@ shape. The toolkit includes `renv`, Docker, and the research
 compendium, so a project rebuilds on another machine from the
 first weeks. The second quarter covers Quarto documents and
 pipelines, analysis practice, industry standards, and the case
-studies, and ends in a capstone. A semester course can cover most of the book at the
-same pace.
+studies, and ends in a capstone. A semester course can cover most
+of the book at the same pace.
 
 A one-quarter course should use the core path below: twenty
 chapters, two a week for ten weeks. It includes the skills a new
@@ -271,21 +275,21 @@ to be picked up later, alone or in a second course.
 | 9 | [Testing and Continuous Integration](#sec-testing); [Ethics Beyond Compliance](#sec-ethics) |
 | 10 | [Case Study: Palmer Penguins](#sec-penguins); [Communicating a Finished Analysis](#sec-communicating) |
 
-Outside the core, and suited to the second quarter or to
-independent reading: @sec-team-science, @sec-apis, @sec-types,
-@sec-functions, @sec-deident-practice, @sec-targets, @sec-cloud,
-@sec-cdisc, @sec-sas, @sec-adni, @sec-federal, and the capstone
-in @sec-synthesis. Of these, @sec-apis, @sec-types, and
-@sec-functions belong to the first quarter of the two-quarter
-sequence. No core chapter depends on them. The intake
-conversation and the three registers of a claim, which several
-core chapters use, are in @sec-why, and a core chapter that
-mentions a chapter outside the core says so. Two chapters are
-optional: @sec-shell, which a reader who has used a terminal can
-skip and a reader new to one should read before @sec-git-solo,
-and @sec-databases, for readers whose data live in a database. Students heading
-to the pharmaceutical industry should add @sec-cdisc and
-@sec-sas to the core.
+Some chapters sit outside the core and suit the second quarter
+or independent reading. They are @sec-team-science, @sec-apis,
+@sec-types, @sec-functions, @sec-deident-practice, @sec-targets,
+@sec-cloud, @sec-cdisc, @sec-sas, @sec-adni, @sec-federal, and
+the capstone in @sec-synthesis. Of these, @sec-apis, @sec-types,
+and @sec-functions belong to the first quarter of the
+two-quarter sequence. No core chapter depends on them. Several
+core chapters use the intake conversation and the three
+registers of a claim, and both are in @sec-why. A core chapter
+that mentions a chapter outside the core says so. Two chapters
+are optional. A reader who has used a terminal can skip
+@sec-shell, and a reader new to one should read it before
+@sec-git-solo. @sec-databases is for readers whose data live in
+a database. Students heading to the pharmaceutical industry
+should add @sec-cdisc and @sec-sas to the core.
 
 The prose, figures, and exercises are licensed CC BY 4.0, so
 adaptation, translation, and excerpting are permitted with
@@ -295,11 +299,12 @@ credit. See the colophon for the full license split.
 
 This book draws heavily on Jenny Bryan's STAT 545
 [@bryan2019stat545] and *Happy Git with R*
-[@bryan2019happygit], Ben Marwick and colleagues' `rrtools`
-[@marwick2018rrtools; @marwick2018packaging], Karl Broman's
-*Tools for Reproducible Research* [@broman2019tools4rr], Frank
-Harrell's *R Workflow* [@harrell2025rworkflow], and Hadley
-Wickham's book family [@wickham2023r4ds; @wickham2023rpkgs].
+[@bryan2019happygit], and on Ben Marwick and colleagues' `rrtools`
+[@marwick2018rrtools; @marwick2018packaging]. It also draws
+heavily on Karl Broman's *Tools for Reproducible Research*
+[@broman2019tools4rr], Frank Harrell's *R Workflow*
+[@harrell2025rworkflow], and Hadley Wickham's book family
+[@wickham2023r4ds; @wickham2023rpkgs].
 
 We thank the graduate students whose questions shaped much of
 the material.

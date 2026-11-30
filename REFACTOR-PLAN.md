@@ -4385,6 +4385,25 @@ The book renders clean at 1,413 pages.
    (roughly a third over 25 words).
 5. Render, commit Phase T, and ask before pushing.
 
+**Voice pass, first batch (2026-11-30; decision 45).** The preface,
+Before You Start, 00, 01, 02b, and 03 were revised under
+`/use_rgtvoice` by five agents on disjoint files
+(`scratchpad/voice/BRIEF.md`, reports beside it). Code, prompts,
+quotations, tables, citations, cross-references, and section ids
+were left unchanged, and the numeric-token check showed no number
+lost or gained in any file. Sentences over 25 words, before and
+after (by `measure.py`, which miscounts bullets and bold leads):
+preface 24 to 8, Before You Start 7 to 0, 00 21 to 10, 01 57 to 9,
+02b 45 to 12, 03 60 to 17; mean sentence length 16 to 20 words
+before, 15 to 17 after. Patterns removed were mainly 'not X but Y',
+one-line closers, and stock words. The lead fixed 01's 'both cases'
+wording, which predated the four cases added in Phase O. Render
+clean, 1,413 pages. Open: the CRediT role names in 03 keep their
+official en dashes ('Writing – review & editing'), against the
+no-dash rule, pending the author's decision; the chapter cards'
+'You'll need' and 'You'll be able to' are contractions in a
+book-wide template. Remaining chapters have not had the pass.
+
 **Still open after Phase T.** The rest of 14.15's decisions (the
 `--platform` flag, the 25 rubric row, R1-222, the copyright date,
 and the smaller items); the CI test under `renv.lock` (a pushed
