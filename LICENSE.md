@@ -56,4 +56,4 @@ redistributed with this book.
 ## How to cite
 
 rgtlab curriculum team (2026). *Biostatistics Practicum*.
-<https://rgtlab.org/practicum>
+<https://practicum.rgtlab.org>

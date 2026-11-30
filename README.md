@@ -9,7 +9,7 @@ clinical-trial case studies. It fills the practical-skills gap
 that most graduate statistical training leaves open; Jenny
 Bryan's STAT 545 (Bryan 2019) at UBC is the pedagogical model.
 
-- **Live site:** <https://rgtlab.org/practicum>
+- **Live site:** <https://practicum.rgtlab.org>
 - **License:** CC BY 4.0 (see `LICENSE.md`)
 - **Format:** Quarto book (HTML + PDF)
 - **Template:** Follows Posit/Hadley book conventions (Advanced R,

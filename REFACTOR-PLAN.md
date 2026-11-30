@@ -3991,6 +3991,92 @@ R1-053 were already done (Phases L and P).
    row, R1-059) remain for Phase S; R1-047 and R1-048 in 04b
    likewise.
 
+### 14.12 Phase O implementation record (2026-11-29)
+
+Branch `refactor/phase-o`, one commit, verified by a full render
+with the frozen results of 01 and 02b deleted first.
+
+**Sources.** A background agent re-opened every case and date at
+its primary source (`scratchpad/phase-o-cases.md`, with quotes and
+URLs); the lead re-checked B5, the case the opening rests on,
+against the PubMed records of the original article, the notice, and
+the replacement. Corrections to the review's case bank:
+
+- *B5.* doi:10.1001/jama.2019.11954 is the notice of retraction, not
+  the trial. The original is 10.1001/jama.2018.17933 and the
+  replacement 10.1001/jama.2019.11982. The replacement's abstract
+  gives 1.40 versus 0.72 acute-care events (P = .004), now against
+  the program, and quality of life not significantly different (P =
+  .11); 'worse on every outcome' would overstate it.
+- *B8.* The abstract's 74 and 56 percent are quoted with the
+  qualifier that they cover the files the rerun could finish
+  (roughly 3,800 of 9,078); the agent found that the paper's own
+  table gives 75 and 60 percent failing, so the book says 'about
+  three-quarters' and 'most', not 56.
+- *B13.* No count of affected papers is given; the book says the
+  scripts were 'cited more than 130 times', the source's figure.
+- *B16 and B18.* Knight Capital was not used. The FDA pilot is
+  described as a pilot submission from an industry working group,
+  reproduced by an FDA analyst (statistical review of March 2022).
+- *Tool dates.* make 'about 1976' rests on Feldman's 1989 interview;
+  the paper is 1979. Other dates are first CRAN releases, first
+  commits, or release tags.
+
+**Changes.**
+
+- *Subtitle (decision 27a; R1-001).* 'Reproducible analysis
+  workflows for biostatistics and health data science', in
+  `_quarto.yml`, the half-title, and the copyright page.
+- *Landing page (R1-003).* Opens with the *JAMA* retraction, names
+  the reader, states the promise, and describes HF-HOME correctly.
+- *Preface (R1-004, R1-009, R1-010, R1-021 in part, R1-008, R1-011,
+  R1-012, R1-013).* Opens with the three silent failures in HF-HOME
+  terms and the *JAMA* case; the curriculum critique is recast as
+  'Graduate programs examine what can be examined'; 'casually' and
+  'Unfortunately' are gone. 'The tooling finally settled' is
+  replaced by 'The tools will change; the ideas they implement have
+  not', with dated, cited origins. 'in 2026', 'By 2026', and
+  'Students in 2026' are gone. The two productivity studies are
+  cited with their opposite results.
+- *00-intro (R1-001, R1-021).* A paragraph for data science readers
+  (what applies, what can wait); the uncited 'increase analyst
+  productivity' is replaced by the infrastructure argument with the
+  two studies; the command-line assumption moved to 'we do not
+  assume', matching decision 40.
+- *01-why (R1-024, R1-027, R1-028, R1-009, R1-023, R1-025, R1-026,
+  R1-029, R1-030).* 'Often' now has a rate (Trisovic et al.); four
+  cases join the table (the *JAMA* trial, the NMR scripts, ML
+  leakage, deposited R code), with a paragraph; @tbl-why-cost gains
+  two thesis rows and a caption saying the durations are
+  illustrations; a cost estimate for the minimum set, labeled as the
+  authors' estimate from teaching; a new subsection 'Answering your
+  supervisor' (`sec-why-supervisor`) answers the four objections,
+  with @tbl-why-durable (habit, idea, current tool, earlier forms)
+  and the FDA R pilot as a success, and a 'Talking to your
+  supervisor' callout with the one-line request; exercise 5 allows
+  the chapter's cases. NASEM's mandate is now stated as NSF acting
+  at the direction of Congress (Sec. 116, American Innovation and
+  Competitiveness Act, P.L. 114-329; verified by the agent).
+- *02b (R1-040).* A 'Does HIPAA apply to you?' box: applicability
+  checked against 45 CFR 160.102 on the eCFR and GDPR Recital 26
+  against the Official Journal text, both on 2026-11-29.
+- *Links.* The citation URL `https://rgtlab.org/practicum` returned
+  404; the copyright page, `_variables.yml`, README, and
+  `LICENSE.md` now use `https://practicum.rgtlab.org` (200). The
+  companion-volume link `https://rgtlab.org/scai` also returned
+  404; it now points to `https://scai.rgtlab.org` (200, title
+  checked).
+- *Style.* The Feldman title is printed with a colon, not the
+  published em dash, per the author's style rule.
+
+**Not done.** R1-007 (the FDA 2016 sentence in the preface) was not
+re-checked against FDA guidance and is unchanged. The cost estimate
+('about two working days') is the authors' claim, not measured. The
+reversal mechanism in the *JAMA* notice ('reversed coding of the
+study groups') was read by the agent through a summarizing fetch
+because jamanetwork.com blocks scripts; the swap itself is
+confirmed by the two PubMed abstracts.
+
 ## Principal sources
 
 - Dunlosky, J., et al. (2013). Improving students' learning with

@@ -2,37 +2,47 @@
 
 ## Why this book?
 
-Most biostatistics graduate curricula teach statistical theory
-thoroughly. They teach practical data-analysis skill casually.
-Students learn likelihood theory and the fine points of
-hypothesis testing. Unfortunately, they arrive at their first
-collaborative project unsure how to set up a project directory,
-commit changes with `git`, parameterize a report, or write a
-defensible statistical analysis plan.
+Consider three failures, each of which happens on real projects.
+A join of the HF-HOME visit records to the patient table
+silently duplicates rows, and the readmission rate in the report
+is computed over the wrong denominator. A package update between
+submission and revision changes a function's default, and the
+revised estimate no longer matches the one the reviewers saw. A
+figure is built from an intermediate file that was not rebuilt
+after the cleaning script changed. None of these stops the code,
+and being careful does not catch them. Each is caught by an
+assertion, a lockfile, or a dependency graph, which are the
+subject of this book.
 
-We see this omission as structural rather than local to any one
-program. A curriculum committee allocates credit hours to what
-can be examined. The practice of analysis is hard to examine.
-There is no closed-form answer to how a project should be
-organized. Nor is there a problem set that separates a
-compendium a stranger can rebuild from a directory of scripts
-that produced the right numbers once. As a result, the skills a
-biostatistician uses every working day are the ones the degree
-least prepared them for. They are learned, if at all, by
-apprenticeship and accident.
+Such failures reach print. In 2018 *JAMA* published a randomized
+trial reporting that a self-management program for chronic
+obstructive pulmonary disease reduced hospitalizations and
+emergency visits. A year later the journal retracted it and
+published a replacement: a coding error had swapped the two
+arms, and the corrected analysis found more such visits in the
+program arm, 1.40 per patient against 0.72, with no improvement
+in quality of life [@aboumatar2019notice; @aboumatar2019effect].
+Nothing in the code checked that the arm labels matched the
+randomization.
 
-This book aims to close that gap. We teach the practical skills
-needed to do reproducible biostatistical work in 2026: the
-tools, the workflows, and the professional norms. We assume
+Graduate programs examine what can be examined, and the practice
+of analysis is hard to examine. There is no closed-form answer to
+how a project should be organized, and no problem set that
+separates a compendium a stranger can rebuild from a directory of
+scripts that produced the right numbers once. The practice is
+therefore learned by apprenticeship, from whoever supervises the
+first project. This book makes the apprenticeship explicit. It
+teaches the tools, the workflows, and the professional norms of
+reproducible work in biostatistics and health data science. We assume
 throughout that the reader is also studying a theory-heavy
 statistical computing course alongside this one, and we treat
 modeling as that course's territory rather than our own.
 
 ## Why now
 
-A book of this kind would have been useful in 2015. We consider
-it necessary in 2026. Three developments have changed what a
-competent biostatistician is expected to do.
+A book of this kind would have been useful a decade ago. Three
+developments since then have made it necessary, by changing what
+a competent analyst is expected to do.
 
 **Reproducibility stopped being a virtue and became a
 requirement.** For two decades the case for reproducible
@@ -57,21 +67,27 @@ first year, to name a repository, produce a persistent
 identifier, and state how the computational environment will be
 preserved. A theory sequence does not prepare students to
 answer these questions. Yet the statistician is the team member
-most likely to be asked them. @sec-federal covers these policies directly.
-The rest of the book is, in effect, the technical answer to it.
+most likely to be asked them. @sec-federal covers these policies
+directly, and the rest of the book is the technical answer to
+them.
 
 **Large language models shifted the bottleneck from writing code
-to auditing it.** By 2026 a competent model produces working R
-for most of the exercises in this book. It also produces a
-substantial share of the analysis code a junior statistician is
-asked to write. That changes what expertise consists of. The parts of the work a model does well are the
+to auditing it.** Current models can write working R for many of
+the exercises in this book, and for much of the analysis code a
+junior statistician is asked to write. Whether that makes an
+analyst faster is still being measured. In one randomized study,
+developers given an assistant finished a programming task 55.8
+percent faster [@peng2023impact]; in another, experienced
+developers working in their own projects took 19 percent longer
+with AI tools than without [@becker2025measuring]. Either way it
+changes what expertise consists of. The parts of the work a model does well are the
 mechanical parts this book teaches quickly. The parts it does
 badly are the judgments this book spends most of its pages on. A
 model will not tell you that your discussion section overstates
 what your design supports. It will not tell you that the join
 you just wrote inflated the denominator. Nor will it tell you
 that the study was not powered for the subgroup you are about to
-report. It will, however, write the join. By 2026 much of that
+report. It will, however, write the join. Increasingly, that
 code is written by an agent. An agent is a tool that reads the
 codebase, edits several files, and runs the result. It does more
 than a chat window that returns a single answer to copy. An
@@ -79,22 +95,28 @@ agent lets a mistake spread faster and further. The analyst is
 still responsible for catching it. If we ignored these tools,
 students would discover their failure modes on real projects.
 Teaching the tools without teaching verification would be worse.
-@sec-ai-coding addresses the question directly. Every chapter
-also closes with prompts paired with an explicit verification
-step.
+@sec-ai-coding addresses the question directly, and LLM prompt
+callouts throughout the book sit beside the tasks they help with,
+each paired with an explicit verification step.
 
-**The tooling finally settled.** Until recently, the tools this
-book teaches changed from year to year. Quarto matured and took
-over much of the role of R Markdown. The `renv` package
-[@ushey2026renv] replaced `packrat` and became the default for
-project-level dependency pinning. The `rocker` images
-[@boettiger2017rocker] made containerized R routine. The
-`targets` package [@landau2021targets] gave R a dependency-aware
-build tool that fits how analysts actually work. A book written
-in 2018 would have taught tools that are now deprecated. The
-tools described here are stable enough to be worth learning.
-They are also recent enough that most working biostatisticians
-were never taught them.
+**The tools will change; the ideas they implement have not.** A
+supervisor who has watched Sweave give way to `knitr`, R
+Markdown, and Quarto may reasonably ask whether this book's
+tools will last. They will not, and they do not need to, because
+the ideas are decades older than the tools. Version control
+dates from the Source Code Control System of 1975
+[@rochkind1975source]; Git is its current form. The
+dependency-aware build dates from `make`, written in about 1976
+and published in 1979 [@feldman1979make]; `targets`
+[@landau2021targets] is its form for R. The document that
+computes its own numbers dates from Sweave in 2002
+[@leisch2002sweave]; Quarto is the current version.
+@tbl-why-durable in @sec-why sets these side by side. The habits
+in @sec-habits are stated without reference to any tool, and each
+chapter teaches the current tool for a habit. The current tools,
+among them `renv` [@ushey2026renv] and the `rocker` images
+[@boettiger2017rocker], are also recent enough that most working
+biostatisticians were never taught them.
 
 ## What the peer curricula do and do not cover
 
@@ -130,19 +152,16 @@ them is shut out of work they are otherwise qualified for.
 ## Craft is not separable from correctness
 
 Analysis is error-prone. Many of its errors are caught by
-infrastructure and missed by vigilance. That is why the
-infrastructure in this book exists. Consider three failures. A
-join silently multiplies rows. A package update changes a
-function's behavior between the analysis and the revision. A
-figure is built from an intermediate file that was not rebuilt
-after the cleaning script changed. None of these is visible when
-it happens, and being careful does not catch them. Each is
-caught by an assertion, a lockfile, or a dependency graph.
+infrastructure and missed by vigilance, as the three failures
+that open this preface show. That is why the infrastructure in
+this book exists.
 Reproducible infrastructure is a courtesy to future readers. Its
-more immediate benefit is practical. The work of a statistician
-consists of ten or fifteen simultaneous projects
-[@slade2023team]. The infrastructure keeps each of them from
-deteriorating unnoticed.
+more immediate benefit is practical. A collaborative
+statistician usually carries several projects at once, and
+early-career statisticians rate managing them as the most
+essential skill after coding [@slade2023team]. The
+infrastructure keeps each project from deteriorating
+unnoticed while attention is on another.
 
 These tools also have a limit. A perfectly reproducible, fully
 compliant, numerically correct analysis can still mislead every
@@ -158,19 +177,21 @@ infrastructure.
 - **Reproducibility is the organizing principle.** Each chapter
   is framed around producing analyses that a collaborator can
   rerun and extend.
-- **Judgment is taught directly.** Every chapter contains a
-  section on what the tool cannot decide for you. These
-  decisions separate defensible practice from competent tool
-  use. Neither a package nor a model makes them for you.
-- **AI-assisted workflows are covered.** Students in 2026 will
-  use large language models in their daily work, often through
-  coding agents that read and edit a project directly. One
-  chapter covers using these tools responsibly in R work. Every
-  chapter ends with prompts designed to expose their limits,
-  each paired with a verification step.
-- **Real case studies.** Two full analyses (Palmer Penguins and
-  ADNI MCI prediction) are carried end-to-end, from project
-  scaffolding to final report.
+- **Judgment is taught directly.** Every chapter names the
+  decisions its tools cannot make for you. These decisions
+  separate defensible practice from competent tool use.
+  Neither a package nor a model makes them for you.
+- **AI-assisted workflows are covered.** Students now use large
+  language models in their daily work, often through coding
+  agents that read and edit a project directly. One chapter
+  covers using these tools responsibly in R work. LLM prompt
+  callouts sit beside the tasks they help with, each with the
+  check that verifies what the model returns.
+- **One running study.** HF-HOME, a simulated multi-site trial
+  of home health visits after heart-failure discharge, runs from
+  the first chapter to a capstone that deposits it. Two further
+  case studies (Palmer penguins; ADNI, real data under a use
+  agreement) show the workflow on other data.
 - **Federal context.** Biostatisticians working on federally
   funded research must meet NIH/NSF reproducibility
   requirements. A dedicated chapter covers what those

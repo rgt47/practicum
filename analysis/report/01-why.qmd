@@ -60,7 +60,7 @@ pipeline_diagram('plan')
 ```
 
 ::: {.callout-note title='In this chapter'}
-**Reading time.** About 35 minutes.
+**Reading time.** About 40 minutes.
 
 **You'll need.** No earlier chapter. The numbered habits the
 chapter cites are listed in @sec-habits. The one executed
@@ -76,8 +76,8 @@ so it needs no `library()` call.
 - Find the common reproducibility failures in a script and name
   the check that makes each one loud.
 - State the cost-benefit case for reproducibility to a skeptical
-  principal investigator (PI) in terms of events from your own
-  work.
+  principal investigator (PI), and answer the four objections a
+  supervisor is most likely to raise.
 - Run an intake conversation that surfaces the red flags in a
   collaborator's request, and choose the register of a claim
   that the evidence supports.
@@ -112,9 +112,12 @@ Reproducibility is the lowest bar a scientific analysis must
 clear. It says nothing about whether the analysis is correct,
 important, or even sensible. It says only that a second analyst,
 given the same inputs, can obtain the same outputs. Published
-analyses nonetheless fail this bar often, when someone outside
-the original team tries to rerun them from the materials
-provided.
+analyses nonetheless fail this bar often. A large-scale rerun of
+the R code deposited with published studies in the Harvard
+Dataverse found that about three-quarters of the files it could
+run to an end stopped with an error on the first attempt, and
+most still did after automated cleaning of the code
+[@trisovic2022large].
 
 The terms in this space are slippery. The most useful taxonomy is
 that of Goodman, Fanelli, and Ioannidis [-@goodman2016what], which
@@ -140,7 +143,8 @@ uses a simpler vocabulary for the first two rows. In that report,
 *reproducibility* means consistent results from the same data,
 code, and conditions of analysis. *Replicability* means
 consistent results from a new study that collected its own data.
-This book uses the NASEM words.
+This book uses Goodman's three kinds when the distinction
+matters, and otherwise the NASEM pair.
 
 This book is about methods reproducibility. Without it the harder
 kinds are out of reach: if you cannot reproduce your *own*
@@ -181,8 +185,10 @@ inferential kind and is worth having.
 
 ## Reproducibility cases {#sec-why-cases}
 
-Two cases show what an irreproducible analysis costs and what
-finding its errors requires (@tbl-why-cases).
+Six cases show what an irreproducible analysis costs and what
+finding its errors requires (@tbl-why-cases). They come from
+genomics, economics, a clinical trial, chemistry, machine
+learning, and the deposited code of published research.
 
 The Duke case opened this chapter. Its lesson, in Baggerly and
 Coombes's own summary, is that the most common errors are simple,
@@ -203,26 +209,48 @@ threshold was 2.2 percent, not the published -0.1 percent
 remember. However, most of the gap came from analyst choices that
 were invisible until someone had the file.
 
+The failures are not confined to old cases or to any one field.
+In 2019 *JAMA* retracted and replaced a randomized trial of a
+self-management program for chronic obstructive pulmonary disease
+[@aboumatar2018effect]. A coding error had swapped the two arms.
+The published result, fewer hospitalizations and emergency
+visits in the program arm, became more of them, 1.40 per patient
+against 0.72, with no improvement in quality of life
+[@aboumatar2019notice; @aboumatar2019effect]. In chemistry,
+widely used scripts for computing nuclear magnetic resonance
+(NMR) chemical shifts, cited more than 130 times, gave different
+answers on Linux, Windows, and macOS, by up to 3.3 parts per
+million. They assumed that the operating system would list two
+sets of files in the same order, and it did not
+[@bhandarineupane2019characterization]. In machine learning, a
+survey found data leakage, information from the test data
+reaching the model during training, in at least 294 papers
+across 17 fields [@kapoor2023leakage]. Each of these code bases
+ran without an error.
+
 | Case | What went wrong | How it was found | What would have made it loud |
 |---|---|---|---|
 | Duke genomics (2006 to 2010) | Gene lists offset by one row; sensitive and resistant labels reversed (documented by Baggerly and Coombes); ORI later found research misconduct, which the respondent neither admitted nor denied | Two outside statisticians reconstructed the analysis from published data | Released code and data; an assertion that sample labels match their source |
 | Reinhart and Rogoff (2010 to 2013) | A formula range omitted five countries; years excluded; unusual weighting | A graduate student asked for the spreadsheet | Code in a script rather than cell formulas; a count of the countries entering each average |
+| *JAMA* COPD trial (2018 to 2019) | Recoding the arm variable reversed the two groups, so the published conclusion was the opposite of the data's | Found after publication; retracted and replaced a year later | An assertion that arm labels match the randomization file; independent double programming |
+| NMR shift scripts (to 2019) | Results depended on the order in which the operating system listed files | Researchers compared the output on different operating systems | A pinned environment; file lists sorted explicitly |
+| Leakage in machine-learning research (to 2023) | Information from the test data reached the model during training | A survey of earlier papers that had documented leakage | A pipeline that separates training and test data by construction |
+| R code deposited with published studies (2022) | About three-quarters of the files that could be rerun stopped with an error | A large-scale automated rerun | A lockfile, a script that runs from a clean session, and continuous integration |
 
 : Reproducibility cases, and the check that would have caught each
 early. {#tbl-why-cases}
 
-Cases like these led Congress to direct the National Science
-Foundation to commission the NASEM report
-[@nasem2019reproducibility]. Its central recommendation on
+The National Science Foundation, at the direction of Congress,
+commissioned the NASEM report [@nasem2019reproducibility]. Its central recommendation on
 computational work is that researchers report the data, code,
 and computational environment behind a published result. The
 report should be clear enough for others to repeat the analysis.
 That is the compendium of @sec-why-anatomy.
 
-In both cases the code ran and the output looked like a result.
-The error surfaced only when an outsider rebuilt the analysis, at
-great cost. Care caught neither error; a check that runs every
-time could have caught both. The book calls this idea **make
+In every case the code ran and the output looked like a result,
+and the error surfaced only when someone rebuilt or reran the
+analysis, often at great cost. Care caught none of these errors;
+a check that runs every time could have caught each. The book calls this idea **make
 silent failures loud**, and every tool in the chapters that
 follow is a way of doing it. The numbered habits that put the
 idea into practice are listed in @sec-habits; later chapters
@@ -579,11 +607,20 @@ the analysis again.
 | Six months after submission, a reviewer asks for the primary analysis with a different exclusion criterion | A week reconstructing what was done, and doubt that it matches what was submitted | Half an hour: change one filter, rebuild, compare with the tagged submission |
 | You discover that a unit conversion in step 7 was wrong | You cannot tell which other results, in this or other analyses, used the same step | Fix it, rebuild, and report exactly which numbers changed |
 | A new postdoc takes over the project | A month learning what was done, much of it learned wrong | They rebuild the analysis on day one and start contributing |
+| A committee member asks for a thesis analysis rerun without one outlier | An afternoon finding which version of the data and script made the table | Minutes: drop the case in the script, rebuild, compare |
+| A thesis chapter becomes a paper eighteen months later | Days reconstructing the analysis on a newer R and newer packages | Restore the lockfile, rebuild, and start revising |
 
-: The cost-benefit case, by event. {#tbl-why-cost}
+: The cost-benefit case, by event. The durations are the authors'
+illustrations, not measurements. {#tbl-why-cost}
 
 The cost is highest at the start of a project, and the savings
-recur at every event.
+recur at every event. How high is the start? For a thesis
+student, the minimum set is a Git repository, a lockfile, one
+script that runs from a clean session, and a Quarto report. In
+the authors' experience of teaching it, that set takes about two
+working days to learn from @sec-git-solo, @sec-renv, and
+@sec-quarto, and minutes a week to keep up afterward. That is an
+estimate from teaching, not a measurement.
 
 The argument now has a second, external form. Since 2023 the
 National Institutes of Health (NIH) has made a Data Management and
@@ -595,11 +632,83 @@ environment falls to the analyst rather than to administrators.
 @sec-federal takes up the specific policies and the practices
 that satisfy them.
 
+### Answering your supervisor {#sec-why-supervisor}
+
+The material in this book may be new to your supervisor as well
+as to you, and a supervisor who has done good work without it
+may doubt that it is worth the time. Four objections come up
+most often. Each has an answer that respects the supervisor's
+experience.
+
+**'It takes time away from the thesis.'** It does, at the start:
+about two working days for the minimum set above. After that it
+saves time at every event in @tbl-why-cost, and the first such
+event, a committee member's request or a reviewer's, usually
+arrives before the thesis is finished.
+
+**'I have published for twenty years without this.'** Your
+supervisor's results were protected by their own care and memory.
+Those do not transfer to a student, and they leave with the
+person. Three things have also changed. Funders now require data
+management and sharing plans (@sec-federal). Some journals check
+code before publication: the American Economic Association
+requires the data and code before it accepts a paper, and its
+data editor runs reproducibility checks on them
+[@aea2026policy]. And coding agents now write code faster than
+anyone can read it. The tools in this book do not replace your
+supervisor's judgment. They let your supervisor check your work
+in minutes instead of having to trust it.
+
+**'These tools change every year.'** The tools do; the ideas they
+implement are decades old (@tbl-why-durable). Learning the
+current tool for an old idea is quick, and moving to the next
+tool is quicker once the idea is familiar.
+
+| Habit | The idea | Current tool | Earlier forms |
+|---|---|---|---|
+| Keep a history of every change (Habit 3) | Version control | Git (2005) | SCCS (1975) [@rochkind1975source]; RCS; Subversion |
+| Derived data are rebuilt, not edited (Habit 2) | A dependency-aware build | `targets` | `make` (about 1976, published 1979) [@feldman1979make] |
+| Every number in the prose is computed (Habit 10) | Literate programming | Quarto (1.0 in 2022) | Sweave (2002) [@leisch2002sweave]; `knitr` (2012); R Markdown (2014) |
+| Record the environment (Habit 4) | A lockfile and a container | `renv` (2019) and Docker (2013) | `packrat` (2014); a README listing versions |
+
+: Old ideas, current tools. The years are first releases or first
+publications. {#tbl-why-durable}
+
+**'A model will write the code.'** It will write much of it.
+Whether that makes an analyst faster is still being measured, and
+the early randomized studies disagree [@peng2023impact;
+@becker2025measuring]. What is not in dispute is that a model's
+code can be checked only in a project that can be rebuilt,
+tested, and rolled back, which is what this book teaches. The
+agent audit in @sec-why-failures shows the difference.
+
+Successes exist too. In 2022 the United States Food and Drug
+Administration (FDA) reported that one of its analysts had
+reproduced the analysis results of a pilot submission built in R,
+which an industry working group had sent to test whether such
+submissions could be reviewed [@fda2022rpilot]. The practices
+that made that possible are the ones in this book.
+
+::: {.callout-tip title='Talking to your supervisor'}
+Ask for something small and specific, and say what your
+supervisor gains:
+
+> May I spend two days putting this analysis in a repository with
+> a lockfile and a script that rebuilds every table? Then you can
+> rerun it yourself, and any change a reviewer asks for is a
+> one-line edit.
+
+Then show the result: run the rebuild in front of your
+supervisor. A demonstration answers the time objection better
+than an argument does.
+:::
+
 ### Exercises
 
 5. Draft a short email to a skeptical PI explaining why
-   reproducibility is in the group's interest. Use two events from
-   the group's own recent history, in the form of @tbl-why-cost.
+   reproducibility is in the group's interest. Use two events, in
+   the form of @tbl-why-cost, from your own work or, if you do not
+   yet have any, from the cases in this chapter.
 
 ::: {.callout-note collapse='true' title='Solution'}
 A model answer has four parts. It opens with the request ('I would
@@ -640,10 +749,10 @@ recoverable.
 
 The two qualities are independent, and both are necessary. Tools
 address reproducibility; statistical training addresses
-correctness. The Reinhart and Rogoff case shows both at once. The
-spreadsheet error was a reproducibility failure. The weighting was
-a question of correctness, and it only became visible once the
-analysis could be rebuilt.
+correctness. The Reinhart and Rogoff case shows the difference.
+The omitted countries were simply an error. The weighting was a
+disputed choice, an inferential question, and it could be argued
+about only once the analysis could be rebuilt.
 
 ::: {.callout-note collapse='true' title='Check'}
 **Question.** An analysis is fully reproducible: pinned
@@ -668,8 +777,9 @@ corrected result in minutes.
 A fully reproducible pipeline can produce a *reliably* wrong
 answer, and its polish can be mistaken for authority. A reviewer
 impressed by the Docker image and the lockfile may look less
-closely at the model. That is why the book puts @sec-ethics last
-rather than treating the infrastructure as the goal.
+closely at the model. That is why the book treats @sec-ethics as
+what the infrastructure serves, rather than treating the
+infrastructure as the goal.
 :::
 
 ## Before any code: the intake conversation {#sec-team-science-intake}
