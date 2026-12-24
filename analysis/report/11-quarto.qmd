@@ -48,8 +48,9 @@ pipeline_diagram('report')
 **Reading time.** About 35 minutes.
 
 **You'll need.** @sec-workstation for an installed Quarto
-(`quarto check` confirms it), and @sec-joins for the row-count
-check in the worked example. The executed code uses base R and the
+(`quarto check` confirms it). The worked example merges two
+tables and explains its row-count check in place; @sec-joins, in
+Part II, treats joins in full. The executed code uses base R and the
 `quarto` command-line tool, so it needs no `library()` call.
 
 **You'll be able to.**
@@ -448,6 +449,14 @@ Quarto project with `freeze: auto`, renders it against an interim
 extract, then replaces the data with the full extract and renders
 it twice more. It runs the real `quarto` command, so the output
 below is what you would see.[^quarto-env]
+
+The setup chunk first merges two files on `patient_id`, one with
+the treatment assignments and one with the outcomes. Each file
+should hold one row per patient, so the merged table should have
+exactly as many rows as patients were randomized. A larger count
+would mean that a patient was duplicated, and a smaller count that
+a patient was lost. The `stopifnot()` call stops the script in
+either case.
 
 [^quarto-env]: The `env` argument passes this session's library
     paths to the R process that Quarto starts, so that it finds the
@@ -1283,7 +1292,8 @@ target, check that the reading chunk ran.
 
 ## Cumulative practice
 
-9. *Cumulative (uses @sec-joins).* Rebuild the worked example's
+9. *Cumulative (uses @sec-joins, in Part II; do it after that
+   chapter).* Rebuild the worked example's
    `trial` table with `dplyr::left_join()`, declaring the
    relationship and refusing unmatched keys, and assert that it has
    one row per randomized patient. Explain why the report's first

@@ -39,56 +39,77 @@ that the analysis survives scrutiny.
 
 ## What this book covers
 
-The book is organized into eight parts, and every
-chapter belongs to one of them. @tbl-intro-parts names,
-for each part, the question it answers, its chapters,
-and the tools it teaches. Parts I to III are the first
-quarter of the two-quarter sequence. They cover why the
-work is done this way and the tools it is done with.
-They end with the path from raw files to a dataset you
-can trust. The tools include the project environment:
-the lockfile, the container, and the research
-compendium, so that the work rebuilds on another
-machine from the start. Parts IV to VIII are the second
-quarter. They cover the document that reports the
-analysis, the pipeline and remote compute that scale
-it, and the plan and tests that make it defensible.
-They also cover the industrial conventions the analysis
-may have to meet and its delivery to an audience. A
-capstone then does all of it on one study.
+A biostatistician in a consulting practicum works with an
+investigator on a real problem. This book is organized
+around that work. Each project asks for the same six
+activities:
 
-| Part | The question it answers | Chapters | Key tools |
+1. **Engage** the investigator, and agree on the question
+   and the plan.
+2. **Import** the raw data without changing them.
+3. **Process** the data so that every step can be rerun
+   and checked.
+4. **Analyze** the data.
+5. **Report** the results in a professional document.
+6. **Present** a summary aloud.
+
+The tools in this book, such as Git, `renv`, and Quarto,
+are taught because one of these activities needs them.
+The diagram at the start of almost every chapter shows
+which activity the chapter supports.
+
+The book works through three projects, one in each of its
+first three parts. The first, on penguins, is small and
+clean. The second, on Alzheimer's disease, has restricted
+data, missing values, and a plan that must come first. The
+third is HF-HOME, a clinical trial that you analyze
+yourself. Part IV holds optional topics that no project
+requires. @tbl-intro-parts lists the chapters, and
+@tbl-intro-activities shows where each activity is taught.
+
+| Part | The project | Chapters | Key tools |
+|--|---|-----|---|
+| I. A first project: penguins | Measurements of 344 penguins, analyzed step by step | @sec-why, @sec-shell (optional), @sec-workstation, @sec-git-solo, @sec-ai-coding, @sec-acquisition, @sec-wrangling, @sec-graphics, @sec-quarto, @sec-penguins | R and an IDE, Git and GitHub, language models, `readr`, `dplyr`, `tidyr`, `ggplot2`, Quarto |
+| II. A harder project: ADNI | Predicting Alzheimer's disease from restricted data | @sec-deident, @sec-renv, @sec-docker, @sec-zzcollab, @sec-joins, @sec-missing, @sec-analysis-plan, @sec-testing, @sec-communicating, @sec-adni | `renv`, Docker, the research compendium, `naniar`, `mice`, the statistical analysis plan (SAP), `tinytest`, GitHub Actions |
+| III. Your own project: HF-HOME | A simulated clinical trial that you take from raw files to deposit | @sec-team-science, @sec-types, @sec-functions, @sec-targets, @sec-deident-practice, @sec-ethics, @sec-federal, @sec-synthesis | `forcats`, `stringr`, `lubridate`, `targets`, repositories and DOIs |
+| IV. Optional topics | None; read a chapter when your work calls for it | @sec-git-teams, @sec-apis, @sec-databases, @sec-cloud, @sec-cdisc, @sec-sas | Pull requests, `httr2`, SQL, remote compute, SDTM, ADaM, SAS |
+
+: The book's four parts, in the single-volume site's order. A
+printed volume may group or order these chapters differently for
+its own binding; its own table of contents is the authority for
+what number a part or chapter carries in your hands.
+{#tbl-intro-parts}
+
+| Activity | Part I | Part II | Part III |
 |---|---|---|---|
-| Why and with whom | Why work reproducibly, and what do you owe your collaborators and the people in the data? | @sec-why, @sec-team-science, @sec-deident | The three kinds of reproducibility, the intake conversation, the HIPAA pathways |
-| Your toolkit | What do you work with every day, how do you keep a history of it, and how does it run on another machine? | @sec-shell (optional), @sec-workstation, @sec-git-solo, @sec-git-teams, @sec-renv, @sec-docker, @sec-zzcollab, @sec-ai-coding | R and an IDE, Git and GitHub, `renv`, Docker, the research compendium, language models and coding agents |
-| Data in hand | How do raw files become an analysis dataset you can trust? | @sec-acquisition, @sec-apis, @sec-wrangling, @sec-types, @sec-functions, @sec-joins, @sec-databases (optional), @sec-graphics, @sec-missing, @sec-deident-practice | `readr`, `dplyr`, `tidyr`, `forcats`, `stringr`, `lubridate`, `purrr`, `ggplot2`, `naniar`, `mice`; optionally SQL and `dbplyr` |
-| Documents and pipelines | How does the analysis become a document that rebuilds itself, and how does it scale beyond one laptop? | @sec-quarto, @sec-targets, @sec-cloud | Quarto, `targets`, remote compute |
-| Analysis practice | How do you show that the analysis was planned in advance and computes what it claims? | @sec-analysis-plan, @sec-testing | The statistical analysis plan (SAP) and data management and sharing plan (DMSP), Git tags, `tinytest`, GitHub Actions |
-| Industry | How does the work meet the conventions of regulated drug development? | @sec-cdisc, @sec-sas | SDTM, ADaM, SAS |
-| Analysis to audience | How does a finished analysis reach its readers honestly, and in a form they can check? | @sec-penguins, @sec-adni, @sec-ethics, @sec-communicating, @sec-federal | Computed reports, the memo, the response to reviewers, repositories and DOIs |
-| Capstone | Can you take one study from raw export to deposit? | @sec-synthesis | All of the above |
+| Engage | @sec-why | @sec-deident, @sec-analysis-plan | @sec-team-science |
+| Import | @sec-acquisition | Uses Part I | Uses Part I |
+| Process | @sec-wrangling | @sec-zzcollab, @sec-joins, @sec-testing | @sec-types, @sec-functions, @sec-targets, @sec-deident-practice |
+| Analyze | @sec-graphics | @sec-missing | Uses Parts I and II |
+| Report | @sec-quarto | @sec-communicating | @sec-ethics, @sec-federal |
+| Present | See Part II | @sec-communicating-talk | Uses Part II |
 
-: The book's eight parts, in the single-volume site's order. A
-printed volume may group or order these parts differently for its
-own binding; its own table of contents is the authority for what
-number a part or chapter carries in your hands. {#tbl-intro-parts}
+: Where each activity is taught. Chapters that support every
+activity, such as @sec-git-solo and @sec-renv, are not listed,
+nor are the project chapters. {#tbl-intro-activities}
 
-The order is a dependency order. The environment comes
-before the data, so that every dataset is built in a
-project that already rebuilds on another machine. The
-first quarter ends with data in hand because everything
-in the second quarter acts on a dataset. A Quarto
-document reports on it, a plan constrains what may be
-done with it, and a deposit archives it. Ethics and
-deposition come late on purpose. Deposition is
-instruction about handing over something you have not
-built until then. The ethics chapter argues that the
-infrastructure of this book is orthogonal to whether an
-analysis misleads. That argument is only persuasive
-once the infrastructure has been built. (A print volume
-may place the ethics chapter earlier, beside
-de-identification, as a prerequisite rather than a
-conclusion. Either order teaches the same argument.)
+One study appears in every part. HF-HOME is a simulated trial
+of home-health visits after a hospital stay for heart failure.
+Most chapters use a small piece of it to demonstrate one step.
+You will therefore see HF-HOME examples while your main project
+is penguins or ADNI. By Part III the files are familiar, and
+you analyze the whole study yourself.
+
+Chapters follow the order in which a project needs them, not
+always the order of the six activities. In Part II, for
+example, the missing-data chapter comes before the analysis
+plan, because a plan must say how missing values will be
+handled. The ethics chapter comes late on purpose. It argues
+that the infrastructure of this book does not by itself keep
+an analysis from misleading its readers. That argument is only
+persuasive once the infrastructure has been built. A print
+volume may place the ethics chapter earlier, beside
+de-identification. Either order teaches the same argument.
 
 The appendices follow the parts. The first covers
 alternative wrangling paradigms, for reading code that
@@ -114,37 +135,20 @@ the earlier ones.
 ```{mermaid}
 %%| echo: false
 %%| label: fig-book-map
-%%| fig-alt: "Flowchart of the book's eight parts in two groups,
-%%|   one per quarter. In the first quarter, Why and with whom leads
-%%|   to Your toolkit, which leads to Data in hand. Data in hand
-%%|   leads into the second quarter at Documents and pipelines,
-%%|   which leads to Analysis practice. Analysis practice branches
-%%|   to Industry and to Analysis to audience, and both converge on
-%%|   the Capstone."
-%%| fig-cap: "The eight parts of the book and what each depends on.
-%%|   The first quarter sets up a project that rebuilds on another
-%%|   machine and ends with a dataset you can trust; the second
-%%|   makes the analysis of it a document, defensible, and
-%%|   readable. Industry is a branch that the capstone draws on but
-%%|   does not require; everything else feeds the capstone directly."
+%%| fig-alt: "Flowchart of the book's four parts. Part I, penguins,
+%%|   leads to Part II, ADNI, which leads to Part III, HF-HOME. A
+%%|   dashed arrow leads from Part II to Part IV, optional topics."
+%%| fig-cap: "The four parts of the book. Each project assumes the one
+%%|   before it. A one-quarter course covers the first two, and a
+%%|   one-semester course covers all three. The optional chapters can
+%%|   be read when needed."
 flowchart TD
-  subgraph Q1["First quarter"]
-    P1["<b>Why and with whom</b><br/><i>reproducibility,<br/>teams, privacy</i>"]
-    P2["<b>Your toolkit</b><br/><i>R, Git, renv, Docker,<br/>compendium, AI</i>"]
-    P3["<b>Data in hand</b><br/><i>acquire, tidy, join,<br/>plot, impute,<br/>de-identify</i>"]
-  end
-  subgraph Q2["Second quarter"]
-    P4["<b>Documents and<br/>pipelines</b><br/><i>Quarto, targets,<br/>remote compute</i>"]
-    P5["<b>Analysis practice</b><br/><i>SAP, DMSP, tests, CI</i>"]
-    P6["<b>Industry</b><br/><i>CDISC, SAS</i>"]
-    P7["<b>Analysis to audience</b><br/><i>case studies, ethics,<br/>communication, deposit</i>"]
-    P8["<b>Capstone</b><br/><i>HF-HOME, export<br/>to deposit</i>"]
-  end
-  P1 --> P2 --> P3 --> P4 --> P5
-  P5 --> P6
-  P5 --> P7
-  P6 -.-> P8
-  P7 --> P8
+  P1["<b>I. Penguins</b><br/><i>a small, clean project,<br/>worked step by step</i>"]
+  P2["<b>II. ADNI</b><br/><i>restricted data, missing values,<br/>and a plan written first</i>"]
+  P3["<b>III. HF-HOME</b><br/><i>a clinical trial you<br/>analyze yourself</i>"]
+  P4["<b>IV. Optional topics</b><br/><i>teams, web data, databases,<br/>cloud, CDISC, SAS</i>"]
+  P1 --> P2 --> P3
+  P2 -.-> P4
 ```
 
 ## What this book does not cover
@@ -188,14 +192,14 @@ review.
 
 If you come from data science rather than
 biostatistics, most of the book applies to you
-unchanged. Parts II to V (the toolkit, data in hand,
-documents and pipelines, testing) are about workflow,
-not about any one discipline. The running study is
+unchanged. Most chapters of Parts I to III are about
+workflow, not about any one discipline. The running study is
 clinical, but nothing in it assumes clinical training.
-Part VI (the standards of the Clinical Data
-Interchange Standards Consortium, CDISC, and SAS) is
-written for the pharmaceutical industry. It can wait
-until a job asks for it. By contrast, @sec-databases,
+Two chapters of Part IV are written for the
+pharmaceutical industry. They cover the standards of the
+Clinical Data Interchange Standards Consortium
+(@sec-cdisc) and SAS (@sec-sas), and they can wait until a
+job asks for them. By contrast, @sec-databases,
 @sec-apis, and @sec-cloud may matter more to you than
 to a trial statistician. The analysis-plan and
 communication chapters (@sec-analysis-plan,
@@ -246,10 +250,9 @@ following:
 
 The book is, we grant, somewhat dense. Reading two
 chapters per week is a sustainable pace. At that pace
-the whole book is a two-quarter sequence. Parts I to
-III fall in the first quarter and Parts IV to VIII in
-the second. A one-quarter core path of twenty chapters
-is laid out in the preface. Most of the learning happens
+Parts I and II fill a one-quarter course of ten weeks. A
+one-semester course of fifteen weeks adds Part III. The
+preface gives the weekly schedule. Most of the learning happens
 in the exercises; the chapters support them.
 
 ## The habits this book teaches {#sec-habits}
@@ -319,8 +322,8 @@ its visual elements. In order:
 - **Opening.** A paragraph that states the problem
   the chapter solves, usually as a failure that runs
   without error, followed by an epigraph.
-- **Pipeline diagram.** The analysis pipeline with
-  the stage the chapter teaches highlighted.
+- **Pipeline diagram.** The six activities of a project,
+  with the one the chapter supports highlighted.
 - **Chapter card.** Reading time; what you'll need
   from earlier chapters and which packages the code
   loads; what you'll be able to do; and an outline.
@@ -387,11 +390,11 @@ their own view.
 ## What this book is, in three sentences
 
 This is a graduate practicum in the daily work of
-biostatistical data analysis. It comprises eight
-parts: why and with whom the work is done, the
-toolkit, data in hand, documents and pipelines,
-analysis practice, industry, analysis to audience,
-and a capstone. The test of the book, in our view, is
+biostatistical data analysis. It works through
+three projects, on penguins, Alzheimer's disease, and
+heart failure, and in each one the reader engages an
+investigator's question, imports and processes the data,
+analyzes them, and reports and presents the result. The test of the book, in our view, is
 whether the reader who has worked through it can
 produce a reproducible, defensible analysis of a real
 biomedical question with an interdisciplinary team,

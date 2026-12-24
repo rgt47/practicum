@@ -41,18 +41,19 @@ source('_pipeline.R')
 #| fig-width: 6.5
 #| fig-height: 2
 #| fig-cap: "Where this chapter sits: figures are built in the
-#|   Report stage, from derived data and by code, so that they
+#|   Analyze stage, from derived data and by code, so that they
 #|   regenerate whenever the data change."
-#| fig-alt: !expr pipeline_alt('report')
-pipeline_diagram('report')
+#| fig-alt: !expr pipeline_alt('analyze')
+pipeline_diagram('analyze')
 ```
 
 ::: {.callout-note title='In this chapter'}
 **Reading time.** About 45 minutes.
 
-**You'll need.** @sec-wrangling for long and wide shapes, and
-@sec-joins for the joins that assemble the plotting data. The code
-uses:
+**You'll need.** @sec-wrangling for long and wide shapes. The
+plotting data are assembled with two joins, which are explained
+where they appear; @sec-joins, in Part II, treats joins in full.
+The code uses:
 
 ```r
 library(tidyverse)
@@ -161,9 +162,15 @@ stopifnot(nrow(bnp_discharge) == nrow(randomization))
 ```
 
 The `distinct()` removes the exact duplicate result that
-@sec-wrangling found, and the two `relationship =` declarations are
-the join checklist of @sec-joins. The orphan lab patient has no
-visit row, so the first inner join drops it.
+@sec-wrangling found. An inner join combines two tables on a shared
+key and keeps only the rows whose key appears in both. The first
+join adds the visit to each laboratory result, and the second adds
+the patient's arm. Each `relationship =` declaration states how
+many rows may match, and `dplyr` stops with an error if the data
+disagree. In the first join each result matches one visit. In the
+second, many results may belong to one patient. One patient in the
+laboratory file has no visit row, so the first join drops that
+patient. @sec-joins turns these declarations into a checklist.
 
 ### Before and after
 
@@ -921,7 +928,7 @@ description some readers get, so it should stand alone. Third,
 reserve a short or empty alt text for a genuinely decorative
 figure, one that illustrates rather than reports a result. This
 chapter's pipeline diagrams (`fig-alt: !expr
-pipeline_alt('report')`) name only the pipeline stage, which is all
+pipeline_alt('analyze')`) name only the pipeline stage, which is all
 that figure is for.
 
 ### Color that survives color-vision deficiency
@@ -1322,7 +1329,8 @@ for what it shows.
 
 ## Cumulative practice
 
-7. *Cumulative (uses @sec-joins and @sec-wrangling).* Draw the
+7. *Cumulative (uses @sec-wrangling, and @sec-joins in Part II; do
+   it after that chapter).* Draw the
    creatinine trajectory across all three visit types (discharge,
    home health, day 30) by arm. Assemble the data with declared
    join relationships, show the number measured per arm at each

@@ -22,10 +22,10 @@ analysis/report/, so there is exactly one copy of each.
 
 Volume assignment is an editorial choice independent of the single
 book's part structure (the HTML site keeps its own, unchanged part
-order). As of 2026-10-13: Volume 1 opens with the two case studies
+order, by project since 2026-12-24). As of 2026-10-13: Volume 1 opens with the two case studies
 and the capstone as a preview, before the toolkit and data parts;
 as of 2026-11-09 its toolkit part also holds renv, Docker, and the
-compendium, matching the single book's first quarter;
+compendium;
 the de-identification and ethics chapters moved to Volume 3's new
 'Compliance and Ethics' part, ahead of analysis plans and CDISC.
 
@@ -36,9 +36,8 @@ Then render each volume's PDF:
 (repeat for report-vol2, report-vol3; render from inside the folder).
 CI does the same after each deploy and attaches the three PDFs to the
 'Latest PDF' release. The generated directories are
-gitignored; only this script, the three vol*-about.qmd files, and
-the two new part-blurb files below (real, authored content) are
-committed.
+gitignored; only this script and the vol*.qmd files (real, authored
+content) are committed.
 
 To change volume assignment or order again, edit VOLUME_STRUCTURE
 only; everything else (numbering, cross-volume rewriting, the
@@ -121,27 +120,25 @@ VOLUME_STRUCTURE = {
     1: [
         ('vol1-preview', ['23-penguins', '24-adni', '25-synthesis']),
         ('vol1-part-1', ['01-why', '03-team-science']),
-        ('part-2', ['04b-shell', '04-workstation', '05-git-solo', '05b-git-teams',
+        ('vol1-part-2', ['04b-shell', '04-workstation', '05-git-solo', '05b-git-teams',
                     '08-renv', '09-docker', '10-zzcollab', '21-ai-coding']),
         ('vol1-part-3', ['12b-acquisition', '12c-apis', '13-wrangling', '14-types', '14b-functions',
                           '15-joins', '15b-databases', '16-graphics', '17-missing']),
     ],
     2: [
-        ('part-4', ['11-quarto', '10b-targets', '06-cloud']),
+        ('vol2-part-4', ['11-quarto', '10b-targets', '06-cloud']),
         ('vol2-part-7', ['25b-communicating', '25c-federal']),
     ],
     3: [
         ('vol3-compliance', ['02b-deidentification', '02c-deident-practice', '25d-ethics']),
-        ('part-5', ['18-analysis-plan', '20-testing']),
-        ('part-6', ['19-cdisc', '22-sas']),
+        ('vol3-part-5', ['18-analysis-plan', '20-testing']),
+        ('vol3-part-6', ['19-cdisc', '22-sas']),
     ],
 }
 # Each part entry is the actual filename (without .qmd) to use for
-# that part's divider page in this volume. 'part-N' names reuse the
-# single book's own part file unchanged; 'volN-...' names are new,
-# volume-specific part files (see the module docstring) that exist
-# because the single book's part-1.qmd, part-3.qmd, and part-7.qmd
-# describe chapters this reorder moved to a different volume.
+# that part's divider page in this volume. All are 'volN-...' files,
+# written for the volumes, because the single book's part-N.qmd pages
+# group the chapters by project and the volumes group them by topic.
 
 
 def build_anchor_map():

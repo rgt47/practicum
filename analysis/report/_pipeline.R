@@ -2,20 +2,20 @@
 #'
 #' Every chapter opens with the same diagram so that the reader can
 #' see where the chapter's topic sits in a reproducible analysis. The
-#' stages along the top are the order of work; the two bands beneath
-#' run under every stage.
+#' stages along the top are the six activities of a project, in the
+#' order of work; the two bands beneath run under every stage.
 #'
 #' @param highlight Character vector of stage keys to emphasize. Valid
-#'   keys: 'plan', 'acquire', 'wrangle', 'analyze', 'report', 'share',
+#'   keys: 'engage', 'import', 'process', 'analyze', 'report', 'present',
 #'   'git', 'environment'.
 #' @return A ggplot object.
 pipeline_diagram <- function(highlight = character(0)) {
   stages <- data.frame(
-    key   = c('plan', 'acquire', 'wrangle', 'analyze', 'report',
-              'share'),
-    label = c('Plan\n(SAP)', 'Acquire\n(raw data)',
-              'Wrangle\n(derived data)', 'Analyze\n(code, tests)',
-              'Report\n(document)', 'Share\n(archive)'),
+    key   = c('engage', 'import', 'process', 'analyze', 'report',
+              'present'),
+    label = c('Engage\n(question,\nplan)', 'Import\n(raw data)',
+              'Process\n(clean data,\ntests)', 'Analyze\n(models,\nplots)',
+              'Report\n(document,\narchive)', 'Present\n(talk)'),
     xmin  = seq(0, 10, by = 2),
     ymin  = 2.2,
     ymax  = 3.6
@@ -31,6 +31,7 @@ pipeline_diagram <- function(highlight = character(0)) {
     ymax  = c(1.9, 0.9)
   )
   boxes <- rbind(stages, bands)
+  stopifnot(all(highlight %in% boxes$key))
   boxes$on <- boxes$key %in% highlight
   arrows <- data.frame(
     x    = stages$xmax[-nrow(stages)] + 0.03,
@@ -71,12 +72,12 @@ pipeline_diagram <- function(highlight = character(0)) {
 #'   [pipeline_diagram()].
 #' @return A single string for `fig-alt`.
 pipeline_alt <- function(highlight) {
-  names <- c(plan = 'Plan', acquire = 'Acquire', wrangle = 'Wrangle',
-             analyze = 'Analyze', report = 'Report', share = 'Share',
+  names <- c(engage = 'Engage', import = 'Import', process = 'Process',
+             analyze = 'Analyze', report = 'Report', present = 'Present',
              git = 'Version control', environment = 'Environment')
   paste0(
-    'Diagram of the analysis pipeline: six stages in order (Plan, ',
-    'Acquire, Wrangle, Analyze, Report, Share) above two bands that ',
+    'Diagram of the analysis pipeline: six stages in order (Engage, ',
+    'Import, Process, Analyze, Report, Present) above two bands that ',
     'run under every stage (Version control and Environment). ',
     'Highlighted for this chapter: ',
     paste(names[highlight], collapse = ' and '), '.'
