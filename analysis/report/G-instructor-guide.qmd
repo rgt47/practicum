@@ -36,11 +36,11 @@ project.
 
 | Week | Reading | Notes |
 |--|-----------|-----------|
-| 1 | @sec-why; @sec-workstation | @sec-shell first, if new to a terminal |
+| 1 | @sec-why; @sec-workstation | @sec-shell first, if new to a terminal. Students meet Dr. Y (@sec-instructor-guide-dr-y) |
 | 2 | @sec-git-solo; @sec-ai-coding | |
 | 3 | @sec-acquisition; @sec-wrangling | |
 | 4 | @sec-graphics; @sec-quarto | |
-| 5 | @sec-penguins | The penguins report is due |
+| 5 | @sec-penguins; @sec-presenting | The penguins report, memo, and talk are due |
 | 6 | @sec-deident; @sec-renv | |
 | 7 | @sec-docker; @sec-zzcollab | Demonstrate Docker in the one-quarter course |
 | 8 | @sec-joins; @sec-missing | |
@@ -114,7 +114,7 @@ left out.
 
 | Needs | Chapter and exercise |
 |------|------------------------|
-| GitHub account | @sec-git-solo 3 (push to a private repository; 4 pushes the tag if 3 was done); @sec-git-teams 1 (branch protection, which needs a public repository or a paid plan); @sec-functions 9 and @sec-penguins 5 (a GitHub Actions workflow); @sec-testing 14 to run the workflow it asks for; every capstone milestone from 2 on (a public repository; 5a and 5b use GitHub Actions) |
+| GitHub account | @sec-git-solo 3 (push to a private repository; 4 pushes the tag if 3 was done); @sec-git-teams 1 (branch protection, which needs a public repository or a paid plan); @sec-functions 9 and @sec-penguins 4 and 5, both optional (a GitHub Actions workflow); @sec-testing 14 to run the workflow it asks for; every capstone milestone from 2 on (a public repository; 5a and 5b use GitHub Actions) |
 | Docker | @sec-renv 3, and 4 if the clone is a container; @sec-docker 4 and 5; @sec-zzcollab 7 (also the `zzc` command) and 9; @sec-targets 6; @sec-penguins 5; capstone milestone 10 |
 | SAS OnDemand | @sec-sas 7 only. Exercises 1 to 6 need no SAS installation |
 | Other accounts | Zenodo: @sec-penguins 6 and capstone milestone 10 (sandbox). ADNI data-use agreement: @sec-adni 6. A computing cluster or cloud account: @sec-cloud 9, and 8 if the job array is run. A model provider's API key: @sec-tooling 1. A coding agent: @sec-ai-coding 7 |
@@ -157,8 +157,8 @@ which show whether a student can apply the chapter. The second is
 the cumulative exercises, run on variant data as described below.
 The third is the project that ends the course: the capstone in the
 one-semester course, and the ADNI report in the one-quarter course.
-The arc table of @sec-penguins can serve as a checklist for the
-ADNI report. Closed exercises are best treated as
+The project table of @sec-penguins (@tbl-penguins-arc) can serve as a
+checklist for the ADNI report. Closed exercises are best treated as
 practice, checked in class or lab.
 
 ### Printed keys
@@ -223,6 +223,78 @@ or names only one decision.
 A pass requires at least a strong answer on (b). A wrong restated
 question invalidates the rest of the exercise, however good the
 clarifying questions were.
+
+### The penguins project: the brief for Dr. Y {#sec-instructor-guide-dr-y}
+
+In the penguins project the instructor plays Dr. Y, whose email opens
+Part I. Dr. Y is fictional, and the data are real. Because this
+appendix is public, students can read the brief. Grade how they conduct
+the meeting and not whether they find the flaw unaided. An instructor
+who wants a surprise can change the details.
+
+**What Dr. Y wants.** Evidence that warming is changing penguin
+populations, in time for a group meeting.
+
+**The flaw in the request.** The file holds measurements of sampled
+birds and is not a count of the colonies. The researchers planned the
+same number of study nests every season: 30 Adelie, 30 Gentoo, and 15
+Chinstrap [@gorman2014ecological]. They measured both adults at a nest
+once it held one egg. The rows per season therefore reflect the design
+and the fieldwork. A chi-square test on them would run, and the answer
+would say nothing about population size.
+
+| Season | Adelie | Chinstrap | Gentoo | Total |
+|:--|--:|--:|--:|--:|
+| 2007 | 50 | 26 | 34 | 110 |
+| 2008 | 50 | 18 | 46 | 114 |
+| 2009 | 52 | 24 | 44 | 120 |
+
+: Rows in the raw file, by season and species. These are birds sampled,
+not birds present. {#tbl-instructor-penguins-rows}
+
+**How to play the meeting.** Dr. Y's answers are in
+@tbl-penguins-meeting. Give each answer only if a student asks the
+question, and do not volunteer the rest. IDs do repeat across seasons
+and across species, so 'You should not assume so' is the honest reply
+to the question about them. If no one asks what the answer is for, end
+the meeting without helping. The missing question is then the lesson.
+
+**Where the meeting should end.** The agreed question is how body mass
+is related to flipper length within each species. If a student agrees
+to test for population change, let the intake document stand. Raise the
+problem when you review it, before any analysis begins.
+
+**The change of mind.** Once a student has a fitted model, send Dr. Y's
+second message, on Adelie flippers, from @sec-penguins-model. A strong
+reply confirms the averages, labels them exploratory, says what data
+would be needed, and says whether the request is new work.
+
+**After the talk.** Ask the three questions in
+@tbl-penguins-questions, and repeat the first one in different words.
+The numbers to have at hand are the slopes: 33 g per mm in Adelies (95%
+CI 24 to 42), 35 in Chinstraps (22 to 47), and 55 in Gentoos (44 to
+65), from 342 birds. A single slope common to the three species is 41
+(35 to 47). At the same flipper length, males are heavier by about 600 g
+in Adelies and Gentoos and 190 g in Chinstraps.
+
+### Rubric: the penguins project
+
+@tbl-instructor-penguins-rubric covers the whole project. The talk has
+its own rubric, @tbl-presenting-rubric, which students also see.
+
+| Activity | Strong | Weak |
+|:--|:------|:------|
+| Engage | Finds that the file is not a count, says so tactfully, and offers a question it can answer | Accepts the request, or refuses it without an alternative |
+| Import and process | The raw file is unchanged, checks are in code, and dropped rows are explained | Edits the file by hand, or drops rows without saying so |
+| Analyze | Answers the agreed question for each species and plots residuals against sex | Adds analyses nobody agreed to, or stops at the $R^2$ |
+| Report | The memo's first sentence gives the finding, and its limits are stated | The finding is buried, or 'effect' is used for an association |
+| Present | The finding comes in the first minute, and questions get direct answers | Describes the code or methods first, or overstates when pressed |
+
+: Rubric for the penguins project.
+{#tbl-instructor-penguins-rubric}
+
+A pass requires a strong answer on 'Engage'. Later steps cannot make
+up for an analysis of the wrong question.
 
 ### Rubric: the capstone
 
@@ -313,12 +385,18 @@ real project under `freeze: auto` and returns stale numbers.
 Exercises 2, 6, 7, and 10 render on the student's machine, so their
 keys describe a correct result. Expect render-log questions.
 
-**@sec-penguins.** The worked model for the capstone, on data
-that raise no difficulties of their own; @tbl-penguins-arc maps
-each step to the chapter that taught it and can be reused as the
-capstone checklist. It also contains a one-page causal-language
-subsection. Its silent failure, a residual structure by sex that
-the standard plots miss, is a good in-class exercise.
+**@sec-penguins.** The worked version of the first project, from
+Dr. Y's request to the closing meeting. Its silent failure is a test
+that would run on the wrong question. A second one, a pattern by sex
+that the standard diagnostic plots miss, is a good in-class exercise.
+Adding `sex` also changes the slopes, which may surprise students.
+The last section, on tests and deposit, is optional until after
+@sec-testing.
+
+**@sec-presenting.** Turns the finished analysis into a five-minute
+talk. The likely difficulty is restraint: students want to show the
+work in the order they did it. Have them rehearse in pairs before the
+meeting, with the listener repeating the finding aloud.
 
 ### Part II
 

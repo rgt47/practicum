@@ -16,7 +16,7 @@ data/
 ## HF-HOME, the running study (`raw_data/hfhome/`)
 
 HF-HOME is a synthetic two-arm randomized trial that runs through
-the book and is the subject of the capstone (Chapter 35). It has
+the book and is the subject of the capstone (Chapter 30). It has
 2,432 patients discharged after a heart-failure admission at five
 sites, randomized 1:1 to usual care or to home-health visits
 within seven days of discharge. Randomization is stratified by
@@ -41,7 +41,7 @@ find it.
 **Read the codebook with care.** Its Design section reports the
 observed event rate in each arm, because it documents the
 generator. A student doing the capstone should not read that
-section until their analysis plan is tagged (Chapter 35, 'The
+section until their analysis plan is tagged (Chapter 30, 'The
 project').
 
 ### Handling
@@ -81,10 +81,10 @@ pipeline that makes them, so none is kept in the repository.
 
 Two case studies use data that is not stored here:
 
-- **Palmer penguins** (Chapter 30). The data come from the
+- **Palmer penguins** (Chapter 11). The data come from the
   `palmerpenguins` R package [Horst, Hill, and Gorman 2022],
-  loaded with `library(palmerpenguins)`.
-- **ADNI** (Chapter 31). The Alzheimer's Disease Neuroimaging
+  which includes the raw file, `penguins_raw.csv`.
+- **ADNI** (Chapter 22). The Alzheimer's Disease Neuroimaging
   Initiative data are available only under a data-use agreement
   and are not redistributed. The chapter runs its pipeline on a
   synthetic stand-in, and explains how to run it on the real data

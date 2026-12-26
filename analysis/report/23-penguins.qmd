@@ -1,19 +1,14 @@
 # Case Study: Palmer Penguins {#sec-penguins}
 
-Penguins is clean, and clean data tempt you to skip the steps the
-earlier chapters argue for. Fit the obvious model and it reports a
-respectable $R^2$, four diagnostic plots whose features look
-small, and coefficients that read sensibly. Nevertheless, its
-residuals separate by sex, a variable the model never saw, and
-none of the four standard plots shows it. This chapter runs the
-whole sequence of an analysis on that easy dataset, from scaffold
-to a deposit with a digital object identifier
-(DOI). It labels every step with the chapter that
-teaches it. It performs each step deliberately, including the ones
-that look unnecessary. The sequence is what you are practicing, so
-that it is automatic when the data are difficult and the stakes
-are real. It is also the worked model for the capstone project in
-@sec-synthesis.
+Dr. Y, an ecologist, wants a p-value showing that penguin populations
+are changing. The file they attach cannot show it. It holds
+measurements of birds that a research team chose to sample, not counts
+of the birds that were there. A test would still run on it, and
+nothing in the output would say that the question was wrong. This
+chapter works the whole project, from that email to a five-minute
+talk. The data are small and clean, so the attention can go to the six
+activities. It is the worked version of the project you have been
+building since the start of Part I.
 
 ::: {.bookepigraph}
 ```{=latex}
@@ -41,283 +36,473 @@ source('_pipeline.R')
 #| echo: false
 #| fig-width: 6.5
 #| fig-height: 2
-#| fig-cap: "Where this chapter sits: the case study runs every stage
-#|   once. The Report stage is highlighted because the chapter's
-#|   product is a document a reader can rebuild from a DOI."
-#| fig-alt: !expr pipeline_alt('report')
-pipeline_diagram('report')
+#| fig-cap: "Where this chapter sits: the case study passes through all
+#|   six stages once, so every stage is highlighted."
+#| fig-alt: "Diagram of the analysis pipeline: six stages in order
+#|   (Engage, Import, Process, Analyze, Report, Present) above two bands
+#|   that run under every stage (Version control and Environment).
+#|   All six stages are highlighted for this chapter."
+pipeline_diagram(c('engage', 'import', 'process', 'analyze', 'report',
+                   'present'))
 ```
 
 ::: {.callout-note title='In this chapter'}
-**Reading time.** About 35 minutes.
+**Reading time.** About 45 minutes, without the optional section.
 
 **You'll need.** The earlier chapters of Part I, above all
-@sec-wrangling, @sec-graphics, and @sec-quarto for computed prose.
-The chapter also uses four tools that Part II teaches: the
-compendium (@sec-zzcollab), complete-case reasoning
-(@sec-missing), tests (@sec-testing), and the container
-(@sec-docker). On a first reading, follow what those steps
-achieve, and return to build them yourself after Part II.
-@tbl-penguins-arc names the chapter for each step. The code uses:
+@sec-team-science-intake, @sec-acquisition, @sec-wrangling,
+@sec-graphics, and @sec-quarto. The last section, on tests and
+deposit, is optional here and uses tools that Part II teaches. The
+code uses:
 
 ```r
-library(palmerpenguins)
-library(naniar)
+library(readr)
+library(dplyr)
 library(ggplot2)
 library(gtsummary)
-library(tinytest)
+library(palmerpenguins)
 ```
 
 **You'll be able to.**
 
-- Map each step of a complete analysis to the chapter that teaches
-  it, and use the map as the checklist for your own capstone.
-- Choose which rows a model needs, drop only those, and report the
-  denominator as a computed number.
+- Turn a request that the data cannot answer into a question they can,
+  and write down what was agreed.
+- Import a raw file with a full column specification, check it, and
+  build an analysis dataset with one script.
 - Read a fitted model's coefficients and diagnostics, and find
   structure that the four standard diagnostic plots do not show.
-- Write executed tests on the data and the fitted model, and wire
-  them into continuous integration and a deposit.
+- Report the result in a document and a one-page memo whose numbers
+  are computed, and prepare answers to the investigator's questions.
 
 **Outline.**
 
-- [The arc, step by step](#sec-penguins-arc)
-- [Scaffold and clean](#sec-penguins-clean)
-- [Describe and visualize](#sec-penguins-describe)
-- [Fit and diagnose](#sec-penguins-model)
-- [Test, report, and automate](#sec-penguins-test)
-- [Deposit](#sec-penguins-deposit)
+- [The project at a glance](#sec-penguins-arc)
+- [Engage: the request and the meeting](#sec-penguins-engage)
+- [Import: the raw file](#sec-penguins-import)
+- [Process: the analysis dataset](#sec-penguins-clean)
+- [Analyze: describe and visualize](#sec-penguins-describe)
+- [Analyze: fit and diagnose](#sec-penguins-model)
+- [Report: the document and the memo](#sec-penguins-report)
+- [Present: the closing meeting](#sec-penguins-present)
+- [Optional: test, automate, and deposit](#sec-penguins-test)
 :::
 
 ::: {.callout-note collapse='true' title='Skip ahead?'}
 If these answers come quickly, skip to the next chapter. The
 answers are in @sec-quiz-answers-23.
 
-1. What data integrity issues does the `palmerpenguins::penguins`
-   dataset contain, and how should they be handled?
-2. What is the appropriate directory structure for a Palmer
-   Penguins analysis compendium, and how do you produce it?
-3. In a simple regression of `body_mass_g` on
-   `flipper_length_mm`, what is the first diagnostic plot you
-   should produce before interpreting any coefficient?
+1. The raw file has 34 Gentoo rows in 2007 and 44 in 2009. Why is
+   that not evidence that the population grew?
+2. Some rows have no recorded sex. The planned model uses body mass,
+   flipper length, and species. Which rows should be dropped?
+3. In a regression of `body_mass_g` on `flipper_length_mm`, what is
+   the first diagnostic plot you should produce before interpreting
+   any coefficient?
 :::
 
-## The arc, step by step {#sec-penguins-arc}
+## The project at a glance {#sec-penguins-arc}
 
-The Palmer Penguins dataset [@horst2022palmerpenguins] is the
-successor to `iris`. It has enough structure to exercise the full
-arc of an analysis, from wrangling through description and
-inference to reporting. It does so without the eugenics
-association that accompanies Fisher's irises, which he analyzed in
-the *Annals of Eugenics*. The dataset is small enough that the
-analysis runs in seconds.
+@tbl-penguins-arc lists the steps of the project. Each row names the
+activity, the chapter that teaches it, and the check that tells you
+the step is done. The last three rows belong to the optional section.
 
-@tbl-penguins-arc is the arc. Each row is a step of this chapter,
-the chapter that teaches it, and the check that tells you the step
-is done. The capstone project in @sec-synthesis asks you to fill in
-the same table for the HF-HOME study.
+| Activity | What you do here | Chapter | Done when |
+|:--|:-----|:---|:-----|
+| Engage | Question the request; write the intake document | @sec-team-science-intake | Dr. Y agrees to the question as written |
+| Import | Read the raw file with every column type declared | @sec-acquisition | Size, key, and types are checked in code; the file is unchanged |
+| Process | Build the analysis dataset with one script | @sec-wrangling | Every dropped row is counted and explained |
+| Analyze: describe | Table 1 and a scatter plot by species | @sec-graphics | Missing values appear as a row, not silently |
+| Analyze: fit | The model the intake document names | @sec-penguins-model | The model answers the agreed question |
+| Analyze: diagnose | Standard plots, then residuals against omitted variables | @sec-penguins-model | Every pattern is explained or reported |
+| Report | A short report and a one-page memo | @sec-quarto | No number in the prose is typed |
+| Present | A five-minute talk, then questions | @sec-presenting | Dr. Y can repeat the finding and its main limit |
+| Optional: test | Assertions on the data and the model's statistics | @sec-testing | The suite fails when a planted bug is introduced |
+| Optional: automate | Container, tests, and render on every push | @sec-zzcollab, @sec-ci | A failing test turns the job red |
+| Optional: deposit | Tag, archive, DOI (digital object identifier), README | @sec-git-solo-tags, @sec-federal | The DOI resolves and the README rebuilds the report |
 
-| Step | What you do here | Chapter | Done when |
-|---|---|---|---|
-| Scaffold | Create the compendium: layout, lockfile, container | @sec-rrtools, @sec-renv, @sec-docker, @sec-zzcollab | The pillar audit of @sec-zzcollab-audit passes |
-| Clean | Map the missingness; drop only rows the model needs | @sec-wrangling, @sec-missing | The analytic `n` is computed and explained |
-| Describe | Table 1 by the design variable | @sec-wrangling, @sec-missing | Missing values appear as a row, not silently |
-| Visualize | Scatter plot by species, faceted by island | @sec-graphics | The plot describes the data; if it chose the model, the analysis is labeled exploratory |
-| Fit | Linear model of mass on flipper length and species | @sec-analysis-plan | The model and the comparisons to report are written down before the fit (here the scatter plot chose them, so the analysis is exploratory) |
-| Diagnose | Standard plots, then residuals against omitted variables | @sec-graphics | Every pattern is explained or reported |
-| Report | Methods and results with computed numbers | @sec-quarto | No number in the prose is typed |
-| Test | Assertions on the data and the model's statistics | @sec-testing | The suite fails when a planted bug is introduced |
-| CI (continuous integration) | Tests and render on every push | @sec-ci, @sec-testing-ci | A failing test turns the job red |
-| Deposit | Tag, archive, DOI (digital object identifier), README | @sec-git-solo-tags, @sec-federal | The DOI resolves and the README rebuilds the paper |
+: The penguins project, with the chapter that teaches each step.
+{#tbl-penguins-arc}
 
-: The analysis arc, with the chapter that teaches each step. Use it
-as the checklist for the capstone. {#tbl-penguins-arc}
+::: {.callout-note collapse='true' title='Check'}
+**Question.** The data are clean and the model is simple. Why follow
+every step?
 
-`palmerpenguins::penguins` holds 344 observations of three penguin
-species collected on three islands of the Palmer Archipelago,
-Antarctica, from 2007 to 2009.
+**Answer.** The sequence is what is being practiced. A step skipped on
+easy data is a step not yet automatic on hard data. The steps also
+find real problems here. The meeting changes the question, the import
+check shows that a column named `Individual ID` does not identify a
+bird, and the residuals show a variable the model omits.
+:::
+
+## Engage: the request and the meeting {#sec-penguins-engage}
+
+### The request
+
+The project starts with an email. Dr. Y is fictional, and in a course
+the instructor plays the part. The data are real. They were collected
+by @gorman2014ecological and distributed in the `palmerpenguins`
+package [@horst2022palmerpenguins]. Nothing Dr. Y says should be
+attributed to the scientists who collected them.
+
+{{< include _penguins-request.md >}}
+
+Read the request against the red flags of @sec-team-science-intake
+before opening the file.
+
+| Phrase | Red flag | Question to ask |
+|:---|:-----|:-----|
+| 'from 34 Gentoos ... to 44' | Rows in a file are treated as a count of the population | How were the birds chosen? |
+| 'run a test to confirm' | The answer is fixed before the analysis | What would you do if the test did not confirm it? |
+| 'as it warms' | A cause is named that the file may not measure | Does the file contain any climate data? |
+| 'a p-value' | A test is requested without a hypothesis | What do you need to know, and for what decision? |
+| 'self-explanatory' | No data dictionary | Who recorded the columns, and what do they mean? |
+
+: Red flags in Dr. Y's request. {#tbl-penguins-flags}
+
+### The meeting
+
+The questions below are the ones that change the project. The answers
+are Dr. Y's.
+
+| You ask | Dr. Y answers |
+|:----|:------|
+| How were the birds chosen? | 'The team chose a set number of nests each season and measured both adults. It was not a census.' |
+| Do you have colony counts? | 'Not in this file. Another group may have them.' |
+| Is there any climate data? | 'No. I assumed the years would show it.' |
+| Does an ID identify one bird across seasons? | 'I am not sure. You should not assume so.' |
+| Why is sex sometimes missing? | 'Look at the comments column.' |
+| What will you do with the answer? | 'I need a baseline for later seasons. A heavy bird may just be a large bird, so I want to know what mass is typical for a bird of a given size in each species.' |
+
+: The exchange that changes the question. {#tbl-penguins-meeting}
+
+The first answer ends the original request. The published design
+planned the same number of nests every season: 30 Adelie, 30 Gentoo,
+and 15 Chinstrap [@gorman2014ecological]. The number of rows per season
+therefore reflects the plan and how much of it could be carried out.
+It says nothing about how many birds were on the islands.
+
+The last answer opens a question the file can support. Dr. Y needs to
+know what mass is typical for a bird of a given size. Flipper length
+can serve as the measure of size.
+
+### Saying no with an alternative
+
+A reply that refuses the test and stops there leaves Dr. Y without
+help. A useful reply gives the reason in one sentence and offers
+something in its place:
+
+> These rows are the birds the team planned to sample, not a count of
+> the colony, so no test on them can show a change in population. The
+> colony counts could, if the other group will share them. What this
+> file can give you is the baseline you described: how body mass
+> relates to flipper length in each species. Shall I start with that?
+
+### The intake document
+
+> **Project.** Body mass and flipper length in three species of
+> penguin.
+>
+> **Investigator.** Dr. Y, Ecology.
+>
+> **Question.** Among the adult penguins measured in 2007 to 2009, how
+> is body mass related to flipper length within each species?
+>
+> **Data.** `penguins_raw.csv`, 344 rows and 17 columns. Both adults
+> were measured at study nests on three islands. The data are public,
+> released under CC0, and need no approval.
+>
+> **Analysis.** A linear model of body mass on flipper length, with a
+> separate slope for each species. Report each slope with a 95%
+> confidence interval, and the typical mass at a stated flipper length.
+> Any other comparison is labeled exploratory.
+>
+> **Deadline.** The talk is in two weeks.
+>
+> **Deliverables.** A short report, a one-page memo, and a five-minute
+> talk.
+>
+> **Authorship.** None planned. To be discussed again if the work
+> becomes a paper.
+>
+> **Boundaries.** The analysis will not address population size or
+> climate. Dr. Y will ask the other group for the colony counts.
+>
+> **Red flags noted.** (1) The rows are a planned sample, not a
+> census. (2) The file has no climate measurement. (3) IDs may not
+> identify birds across seasons. (4) The request named the answer
+> before the analysis.
+
+The document names the model before the data are plotted. It is not a
+full analysis plan of the kind @sec-analysis-plan describes. It is
+enough to separate the agreed analysis from anything the data suggest
+later.
+
+```{r}
+#| label: penguins-chisq
+#| include: false
+chi_p <- with(palmerpenguins::penguins,
+              round(chisq.test(table(year, species))$p.value, 2))
+stopifnot(chi_p > 0.05)
+```
+
+::: {.callout-warning title='Pitfall'}
+**The requested test runs.** A chi-square test of species by season on
+the rows of this file returns *p* = `r chi_p`. Someone who ran it
+might report that the populations are stable. That conclusion is as
+unsupported as the one Dr. Y hoped for. The test compares the numbers
+of birds sampled, and the team chose those numbers.
+:::
+
+::: {.callout-note collapse='true' title='Check'}
+**Question.** Dr. Y replies, 'Fine, but could you run the test
+anyway, just for me?' What do you say?
+
+**Answer.** Decline, and say why in terms of the talk. The p-value
+would describe how many nests the team sampled. If it reached a slide,
+someone would ask how the birds were chosen, and the answer would
+withdraw the slide. Offer to draft the request for the colony counts
+instead.
+:::
+
+## Import: the raw file {#sec-penguins-import}
+
+### A simple project folder
+
+This project needs a folder under Git, not a full research compendium.
+Part II builds the larger structure when the project requires it. The
+commands below are display-only.
+
+```bash
+mkdir -p penguins/data/raw penguins/data/derived penguins/scripts
+cd penguins
+git init -b main
+```
+
+| Path | Contents |
+|:---|:-------|
+| `intake.md` | The agreed question |
+| `data/raw/` | `penguins_raw.csv`, never edited |
+| `scripts/prepare.R` | Reads the raw file, checks it, and writes the analysis dataset |
+| `data/derived/` | Written by the script; never edited by hand |
+| `report.qmd`, `memo.qmd`, `talk.qmd` | The three deliverables |
+| `README.md` | What the project is and how to rebuild it |
+
+: The project folder. {#tbl-penguins-folder}
+
+The raw file ships inside the `palmerpenguins` package. Copy it once
+(display-only), then commit it. These data are public, so the raw file
+can go into the repository. Most clinical data cannot
+(@sec-git-solo).
+
+```r
+file.copy(system.file('extdata', 'penguins_raw.csv',
+                      package = 'palmerpenguins'),
+          'data/raw/penguins_raw.csv')
+```
+
+### Reading with a full specification
+
+@sec-acquisition argues for declaring every column type. The default
+below makes every column text, and the specification names the ones
+that are not.
+
+```{r}
+#| label: penguins-import
+#| message: false
+library(readr)
+library(dplyr)
+
+raw_path <- system.file('extdata', 'penguins_raw.csv',
+                        package = 'palmerpenguins')
+raw <- read_csv(
+  raw_path,
+  col_types = cols(
+    .default              = col_character(),
+    `Sample Number`       = col_integer(),
+    `Date Egg`            = col_date('%Y-%m-%d'),
+    `Culmen Length (mm)`  = col_double(),
+    `Culmen Depth (mm)`   = col_double(),
+    `Flipper Length (mm)` = col_integer(),
+    `Body Mass (g)`       = col_integer(),
+    `Delta 15 N (o/oo)`   = col_double(),
+    `Delta 13 C (o/oo)`   = col_double()
+  )
+)
+```
+
+### Checking what arrived
+
+The checks compare the file with what Dr. Y promised and with what the
+analysis will assume.
+
+```{r}
+#| label: penguins-import-checks
+stopifnot(
+  nrow(raw) == 344, ncol(raw) == 17,
+  nrow(problems(raw)) == 0,
+  all(raw$Stage == 'Adult, 1 Egg Stage'),
+  anyDuplicated(raw[c('studyName', 'Individual ID')]) == 0
+)
+```
+
+The last line checks the key, the columns that together identify a
+row. The column `Individual ID` looks like a key and is not one.
+
+```{r}
+#| label: penguins-id-check
+raw |>
+  filter(`Individual ID` == 'N1A1') |>
+  select(studyName, Species, `Individual ID`)
+```
+
+```{r}
+#| label: penguins-id-guard
+#| include: false
+# 'two rows in different seasons, an Adelie and a Gentoo', 'Of the
+# 190 distinct
+# IDs, 94 appear under two species', the design claims (two adults at
+# every nest).
+species_name <- sub(' .*', '', raw$Species)
+season <- as.integer(format(raw$`Date Egg`, '%Y'))
+n1a1 <- raw[raw$`Individual ID` == 'N1A1', ]
+n_species <- tapply(species_name, raw$`Individual ID`,
+                    \(s) length(unique(s)))
+nest_key <- paste(raw$studyName, species_name,
+                  sub('A[12]$', '', raw$`Individual ID`))
+season_counts <- table(season, species_name)
+stopifnot(
+  nrow(n1a1) == 2, length(unique(n1a1$studyName)) == 2,
+  setequal(sub(' .*', '', n1a1$Species), c('Adelie', 'Gentoo')),
+  length(n_species) == 190, sum(n_species == 2) == 94,
+  all(table(nest_key) == 2),
+  # the request's '34 ... to 44' and the instructor guide's season table
+  identical(as.vector(season_counts[, 'Adelie']), c(50L, 50L, 52L)),
+  identical(as.vector(season_counts[, 'Chinstrap']), c(26L, 18L, 24L)),
+  identical(as.vector(season_counts[, 'Gentoo']), c(34L, 46L, 44L))
+)
+```
+
+The ID `N1A1` names two rows in different seasons, an Adelie and a
+Gentoo. It is a label for a nest number and an adult at that nest, and
+the numbers are used again each season. Of the
+`r length(n_species)` distinct IDs,
+`r sum(n_species == 2)` appear under two species. A summary grouped by
+`Individual ID` would combine different birds without a warning. The
+file cannot say whether the same bird was measured in two seasons, and
+the report must state that.
+
+::: {.callout-note collapse='true' title='Check'}
+**Question.** Why check `Stage`, a column with one value and no role in
+the model?
+
+**Answer.** It confirms a promise. The question is about adults, and
+the column says every row is an adult sampled at the one-egg stage. If
+a later version of the file added chicks, the check would stop the
+script.
+:::
+
+## Process: the analysis dataset {#sec-penguins-clean}
+
+### Renaming and recoding
+
+The analysis needs eight measurements with short names, plus the nest
+each bird came from. This chunk is the main part of
+`scripts/prepare.R`.
+
+```{r}
+#| label: penguins-process
+penguins <- raw |>
+  transmute(
+    species = factor(sub(' .*', '', Species),
+                     levels = c('Adelie', 'Chinstrap', 'Gentoo')),
+    island            = factor(Island),
+    bill_length_mm    = `Culmen Length (mm)`,
+    bill_depth_mm     = `Culmen Depth (mm)`,
+    flipper_length_mm = `Flipper Length (mm)`,
+    body_mass_g       = `Body Mass (g)`,
+    sex  = factor(tolower(Sex), levels = c('female', 'male')),
+    year = as.integer(format(`Date Egg`, '%Y')),
+    nest = paste(studyName, species,
+                 sub('A[12]$', '', `Individual ID`))
+  )
+glimpse(penguins, width = 60)
+```
 
 | Variable | Type | Notes |
 |---|---|---|
-| `species` | factor, 3 levels | Adelie, Chinstrap, Gentoo; the design variable |
-| `island` | factor, 3 levels | Biscoe, Dream, Torgersen; largely aliased with species |
-| `bill_length_mm`, `bill_depth_mm` | numeric | Bill morphology |
-| `flipper_length_mm` | numeric | The predictor |
-| `body_mass_g` | numeric | The outcome |
-| `sex` | factor, 2 levels | Female, male; the variable with most missing values |
+| `species` | factor, 3 levels | Adelie, Chinstrap, Gentoo |
+| `island` | factor, 3 levels | Biscoe, Dream, Torgersen; largely determined by species |
+| `bill_length_mm`, `bill_depth_mm` | numeric | The raw file calls the bill the culmen |
+| `flipper_length_mm` | integer | The predictor |
+| `body_mass_g` | integer | The outcome |
+| `sex` | factor, 2 levels | Determined from blood; the variable with most missing values |
 | `year` | integer | 2007, 2008, or 2009 |
+| `nest` | character | Season, species, and nest number; two adults each |
 
-: Variables in `palmerpenguins::penguins`. {#tbl-penguins-vars}
+: Variables in the analysis dataset. {#tbl-penguins-vars}
 
-::: {.callout-note collapse='true' title='Check'}
-**Question.** Penguins needs no imputation, has no join, and fits
-in memory a thousand times over. Why does the chapter scaffold a
-container, write tests, and set up CI for it?
+::: {.callout-tip title='Verification'}
+The package also ships a cleaned table, `palmerpenguins::penguins`. It
+serves as an answer key, which a real project does not have. The
+recoding should reproduce it exactly.
 
-**Answer.** The arc is the thing being practiced. A step skipped
-on easy data is a step not yet automatic on hard data. The steps
-also catch real problems here. The cleaning step decides the
-denominator, and the diagnostic step finds structure the model
-omits. Each step costs minutes. The cost of learning to skip them
-is paid on the first project where they matter.
+```{r}
+#| label: penguins-process-verify
+answer_key <- palmerpenguins::penguins
+rebuilt <- penguins[names(answer_key)]
+stopifnot(identical(as.data.frame(rebuilt),
+                    as.data.frame(answer_key)))
+```
 :::
 
-## Scaffold and clean {#sec-penguins-clean}
+R 4.5.0 added its own dataset named `penguins`, with shorter column
+names such as `body_mass`. In a new session, code that forgets to build
+or load yours finds that one instead. The first sign is an error about
+a column that does not exist.
 
-### Scaffolding the compendium
-
-Assemble the compendium by hand as @sec-zzcollab-assemble does, or
-automate it. By hand, the layout and the lockfile come from two
-packages (display-only, because these commands create a project
-and build an image):
-
-```r
-rrtools::use_compendium("penguins")
-rrtools::use_analysis()
-renv::init()
-```
-
-Copy the canonical Dockerfile of @sec-docker-canonical, with its
-`.dockerignore`, to the project root. Then build the image and
-start R inside it:
-
-```bash
-docker build --platform linux/amd64 -t penguins .
-docker run --rm -it --platform linux/amd64 penguins R
-```
-
-One way to automate the same steps is the in-house `zzcollab`
-framework (@sec-zzcollab-optional), written by this book's
-authors:
-
-```bash
-mkdir penguins-analysis
-cd penguins-analysis
-zzc tidyverse            # scaffold the Five Pillars
-make docker-build        # build the image
-make r                   # enter R inside the container
-```
-
-`zzc tidyverse` writes the Five Pillars (@sec-zzcollab):
-Dockerfile, `renv.lock`, `.Rprofile`, source-code directories, and
-a README pointing at the data.[^zzc-profile] `make docker-build`
-builds the image (slow on the first run; cached afterward), and
-`make r` starts an R session inside it. Whichever route you took,
-run the tool-neutral audit of @sec-zzcollab-audit before writing
-analysis code. In a `zzcollab` project, `make check-renv-no-fix`
-adds a report on whether the code, `DESCRIPTION`, and `renv.lock`
-agree.
-
-[^zzc-profile]: The `tidyverse` profile was formerly called
-    `analysis`, and `zzc analysis` still works as a deprecated
-    alias (as of the repository in October 2026).
-
-### Mapping the missingness
+### What is missing, and why
 
 ```{r}
-#| label: fig-penguins-missing
-#| fig-cap: "Missingness map for the raw penguin data. Missingness is
-#|   concentrated in `sex`, with two rows missing all four morphology
-#|   measurements."
-#| fig-alt: "Missingness map of the raw penguin data, one row per
-#|   observation and one column per variable, with missing cells
-#|   marked. The sex column shows scattered missing cells throughout;
-#|   two rows are missing across all four morphology columns at
-#|   once, appearing as short horizontal gaps."
-#| fig-scap: "Missingness map for the raw penguin data"
-#| fig-width: 7
-#| fig-height: 4
-#| message: false
-library(palmerpenguins)
-library(naniar)
+#| label: penguins-missing
+n_missing <- colSums(is.na(penguins))
+data.frame(n_missing = n_missing[n_missing > 0])
 
-# R 4.5 and later also ship a base `penguins` with other names
-penguins <- palmerpenguins::penguins
-vis_miss(penguins)
-```
-
-```{r}
-#| label: penguins-miss-summary
-miss_var_summary(penguins)
+raw |>
+  filter(is.na(Sex)) |>
+  count(measured = !is.na(`Body Mass (g)`),
+        first_comment = sub('[.].*', '', Comments))
 ```
 
 ```{r}
 #| label: penguins-miss-guard
 #| include: false
-# 'Missingness is mostly in sex' (more missing cells than every
-# other column together), 'Two rows are missing all four morphology
-# measurements', and the LLM prompt's '344 rows' and 'missing in 11
-# rows'.
+# 'Two rows have no measurements ... Adult not sampled'; 'The other
+# nine lack only sex'; each of the nine has a comment about the blood
+# sample or the sexing primers.
 local({
-  morph <- c("bill_length_mm", "bill_depth_mm", "flipper_length_mm",
-             "body_mass_g")
-  n_miss <- colSums(is.na(penguins))
+  morph <- c('bill_length_mm', 'bill_depth_mm', 'flipper_length_mm',
+             'body_mass_g')
+  none <- rowSums(is.na(penguins[morph])) == length(morph)
+  only_sex <- is.na(penguins$sex) & !none
   stopifnot(
-    n_miss[["sex"]] > sum(n_miss[names(n_miss) != "sex"]),
-    sum(rowSums(is.na(penguins[morph])) == length(morph)) == 2,
-    nrow(penguins) == 344,
-    n_miss[["sex"]] == 11
+    sum(none) == 2, sum(only_sex) == 9,
+    sum(is.na(penguins[morph])) == 8,
+    all(grepl('Adult not sampled', raw$Comments[none])),
+    all(grepl('blood sample|primers', raw$Comments[only_sex]))
   )
 })
 ```
 
-Missingness is mostly in `sex`
-(`r sum(is.na(penguins$sex))` rows,
-`r round(100 * mean(is.na(penguins$sex)), 1)`%). Two rows are
-missing all four morphology measurements, plausibly because of a
-lost data sheet for each bird.
-
-The first chunk names the package, `palmerpenguins::penguins`, for
-a reason. R 4.5.0 added a `penguins` dataset to base R's
-`datasets` package, with shorter column names (`flipper_len`,
-`body_mass`). In a session where `library(palmerpenguins)` has
-not run, an unqualified `penguins` finds the base version, and the
-first reference to `body_mass_g` fails with an error about a
-column that does not exist.
-
-::: {.callout-important title='LLM prompt'}
-Ask a model to lay out the options for the missing `sex` values,
-not to choose one.
-
-> **Context.** I am analyzing `palmerpenguins::penguins` (344 rows;
-> columns and types from `str(penguins)` pasted below). `sex` is
-> missing in 11 rows; two rows are missing every morphology
-> measurement. My planned model is
-> `lm(body_mass_g ~ flipper_length_mm + species)`.
->
-> **Constraints.** Do not recommend imputing `sex` from
-> sex-specific distributions of other variables. Do not use the
-> fraction missing as the criterion.
->
-> **Criteria.** First say whether the planned model needs the rows
-> with missing `sex` handled at all. Then, for a second model that
-> adds `sex`, compare complete-case analysis with multiple
-> imputation, stating for each the condition under which the
-> coefficient estimates are unbiased.
-
-*Failure mode.* Models often answer a different question. They
-recommend handling `sex` although the planned model never uses it.
-Or they propose imputing sex 'from sex-specific distributions',
-which presupposes the sex it is trying to fill in. A second common
-error states that complete case is biased whenever data are
-missing at random. *Check.* The answer should drop no row for the
-planned model, and its condition for complete case should match
-@sec-missing-complete-case. Fit the model with `sex` both ways
-(`mice::mice()` with the outcome in the imputation model) and
-compare the coefficients. A data dictionary is structure, not
-data, so it may go to any approved tool (@sec-ai-governance).
-:::
+The comments column explains every gap. Two rows have no measurements,
+and their comments say 'Adult not sampled'. The other nine lack only
+`sex`. Sex was determined from a blood sample, and the comments record
+that no sample was taken or that the laboratory test failed.
 
 ### Dropping only what the model needs
 
-Complete-case analysis is defensible here. The reason is not that
-the missing fraction is small. Complete-case estimates of a
-regression coefficient are unbiased when missingness does not
-depend on the outcome once the model's covariates are held fixed
-(@sec-missing-complete-case). Here the missingness plausibly
-reflects field data collection rather than body mass. Moreover,
-the model below does not use `sex` at all. Drop only the rows the
-analysis needs, not every row with any gap, and record the choice:
+The agreed model uses body mass, flipper length, and species. It does
+not use `sex`. Drop the rows that lack a variable the model needs, and
+keep the rest.
 
 ```{r}
 #| label: penguins-clean
@@ -340,10 +525,12 @@ stopifnot(
 ```
 :::
 
-The two rows missing every morphology measurement are dropped, and
-analyses use $n = `r nrow(penguins_clean)`$. The
-`r sum(is.na(penguins_clean$sex))` further rows missing only `sex`
-stay in, and Table 1 reports their `sex` as missing.
+The analysis uses $n = `r nrow(penguins_clean)`$ birds. The
+`r sum(is.na(penguins_clean$sex))` birds missing only `sex` stay in,
+and Table 1 reports their `sex` as missing. Dropping the other two rows
+is defensible because those birds were never sampled. If the heaviest
+birds had been skipped because they could not be weighed, the estimates
+would be biased. @sec-missing takes up that problem.
 
 ```{r}
 #| label: penguins-naomit-guard
@@ -365,28 +552,34 @@ still fits.** `na.omit(penguins)` and `tidyr::drop_na(penguins)`
 with no columns named remove every row with any missing value.
 `r nrow(na.omit(penguins))` rows remain instead of
 `r nrow(penguins_clean)`. Nothing errors, and the coefficients
-shift only slightly on this dataset. However, the methods
-section's denominator is now wrong. On a dataset where the
-incidental column is missing for a reason, the estimate moves too.
-Name the modeled columns in `drop_na()`.
+shift only slightly on this dataset. However, the number of birds in
+the report is now wrong. On a dataset where the unused column is
+missing for a reason, the estimate can move too. Name the modeled
+columns in `drop_na()`.
 :::
+
+The script ends by writing the dataset (display-only):
+
+```r
+readr::write_csv(penguins_clean, 'data/derived/penguins_clean.csv')
+```
+
+From then on, `Rscript scripts/prepare.R` rebuilds the analysis dataset
+from the raw file. Delete `data/derived/` and run it once to confirm.
 
 ::: {.callout-note collapse='true' title='Check'}
 **Question.** A colleague argues that because only
 `r round(100 * mean(!complete.cases(penguins)), 1)`% of rows have a
-missing value, complete-case analysis is safe. What is wrong with
-the argument, and what would make complete case unsafe here?
+missing value, dropping them all is safe. What is wrong with the
+argument?
 
-**Answer.** The fraction missing governs precision, not bias.
-Complete-case coefficient estimates are unbiased when missingness
-does not depend on the outcome given the covariates, whatever the
-fraction. Suppose, however, that the heaviest birds were the ones
-whose mass went unrecorded because they could not be weighed. The
-estimates would then be biased, since missingness would depend on
-body mass itself.
+**Answer.** The fraction missing affects precision. It does not show
+that the remaining birds resemble the missing ones. That depends on why
+the values are missing, which the comments column answers here. The
+argument would also drop nine birds that the model can use.
 :::
 
-## Describe and visualize {#sec-penguins-describe}
+## Analyze: describe and visualize {#sec-penguins-describe}
 
 ### Table 1
 
@@ -429,27 +622,19 @@ local({
 
 The table carries no row p-values. Table 1 describes the sample,
 and inference belongs to the model fitted below. The island rows
-show the design. Adelies appear on all three islands, Chinstraps
-only on Dream, and Gentoos only on Biscoe. Species and island are
-therefore largely aliased. An island difference can be estimated
-only among Adelies, and a model with both terms cannot separate
-them for the other two species. Leaving island out of the model is
-a modeling choice. It is not a finding that island does not
-matter.
+show how the birds were sampled. Adelies appear on all three islands,
+Chinstraps only on Dream, and Gentoos only on Biscoe. Species and
+island are therefore largely confounded. An island difference can be
+estimated only among Adelies. Leaving island out of the model is a
+choice. It is not a finding that island does not matter.
 
-The in-house `zztable1` package (@sec-lab-software) offers a
-similar formula interface for a journal-styled table. However, when
-last checked (October 2026) it left the missing-value row blank instead of
-reporting the count, which breaks the rule just stated. Use
-`gtsummary` until that is fixed.
-
-### Exploratory scatter plot
+### The scatter plot
 
 ```{r}
 #| label: fig-penguins-scatter
 #| fig-cap: "Body mass against flipper length, colored by species and
-#|   faceted by island. Three clear clusters emerge, and the
-#|   within-cluster association suggests the model that follows."
+#|   faceted by island. Body mass rises with flipper length within
+#|   every species."
 #| fig-alt: "Scatter plot of body mass against flipper length,
 #|   points colored by species and split into one panel per island.
 #|   Three separated clusters are visible, with Gentoo heaviest and
@@ -501,22 +686,12 @@ local({
 })
 ```
 
-The plot shows three clusters by species, with flipper length and
-body mass positively associated within each, moderately in Adelies
-and more strongly in Chinstraps and Gentoos. Gentoos (Biscoe only)
-are the heaviest and longest-flippered. Adelies (all three
-islands) and Chinstraps (Dream only) overlap on mass and are
-distinguished by bill length instead. The structure suggests the
-model: species as a categorical predictor and flipper length as a
-continuous one.
-
-A model chosen from a plot of the same data is an exploratory
-choice, and this case study is exploratory. In a confirmatory
-analysis the model, the comparison to report, and the sensitivity
-analyses are written down and tagged before the outcome is seen
-(@sec-analysis-plan), as the capstone requires. Here the report
-says instead that the plot chose the model, which is the honest
-substitute when no plan preceded the data.
+Flipper length and body mass are positively associated within each
+species, moderately in Adelies and more strongly in Chinstraps and
+Gentoos. Gentoos are the heaviest and have the longest flippers.
+Adelies and Chinstraps overlap on mass. The plot raises no objection to
+the model in the intake document, and nothing in it suggests that a
+straight line within each species is unreasonable.
 
 ### Exercises
 
@@ -608,15 +783,20 @@ cross-tabulation, and offer an Adelie-only analysis of island if
 the question matters.
 :::
 
-## Fit and diagnose {#sec-penguins-model}
+## Analyze: fit and diagnose {#sec-penguins-model}
 
-### The fitted model
+### One slope for all species
+
+We build the agreed model in two steps. The first model gives the three
+species a common slope. It is simpler to read, and it shows how a
+species coefficient is often misread.
 
 ```{r}
 #| label: penguins-fit
 fit <- lm(body_mass_g ~ flipper_length_mm + species,
           data = penguins_clean)
-broom::tidy(fit, conf.int = TRUE)
+broom::tidy(fit, conf.int = TRUE) |>
+  select(term, estimate, conf.low, conf.high)
 ```
 
 ```{r}
@@ -655,99 +835,201 @@ local({
 })
 ```
 
-Every number in the paragraphs that follow is computed by the
-chunks above rather than typed in. This is the discipline of
-@sec-quarto applied to the book's own case study.
-
 The intercept is the predicted body mass of an Adelie penguin at a
 flipper length of zero. It is an extrapolation far outside the
-data and has no useful interpretation. It exists to anchor the
-line. The `flipper_length_mm` coefficient, `r flipper_slope` g per
-mm, is the within-species slope. That is, it is the expected
-difference in body mass between two penguins of the same species
-whose flipper lengths differ by one millimeter.
+data and has no useful interpretation. The `flipper_length_mm`
+coefficient, `r flipper_slope` g per mm, is the common within-species
+slope. That is, it is the expected difference in body mass between two
+penguins of the same species whose flipper lengths differ by one
+millimeter.
 
-The species coefficients are where a reader most often misreads
-the table. They are differences from Adelie *at the same flipper
-length*. That is not the difference in average mass between the
+The species coefficients are differences from Adelie *at the same
+flipper length*. That is not the difference in average mass between the
 species. Gentoos average about
 `r format(gentoo_gap, big.mark = ",")` g heavier than Adelies. The
 `speciesGentoo` coefficient is `r gentoo_coef` g, a small fraction
 of that. The reason is that Gentoos also have much longer
-flippers, and the model has already credited the flipper-length
-term with most of the difference. The adjusted coefficient answers
-'how much heavier is a Gentoo than an Adelie with the same
-flippers'. That is a narrower question than the one a reader
-assumes it answers.
+flippers, and the flipper-length term already accounts for most of the
+difference. The adjusted coefficient answers 'how much heavier is a
+Gentoo than an Adelie with the same flippers'. That is a narrower
+question than the one a reader assumes it answers.
+
+### One slope for each species
+
+Dr. Y asked about each species, and the intake document promised a
+separate slope for each. The second model estimates them. Written with
+`0 + species`, it reports the three slopes directly instead of
+differences from Adelie.
 
 ```{r}
-#| label: penguins-marginal
-penguins_clean |>
-  dplyr::group_by(species) |>
-  dplyr::summarize(mean_mass = mean(body_mass_g),
-                   mean_flipper = mean(flipper_length_mm),
-                   .groups = "drop")
+#| label: penguins-fit-slopes
+fit_slopes <- lm(
+  body_mass_g ~ 0 + species + species:flipper_length_mm,
+  data = penguins_clean
+)
+
+slopes <- broom::tidy(fit_slopes, conf.int = TRUE) |>
+  filter(grepl('flipper', term)) |>
+  transmute(species = levels(penguins_clean$species),
+            slope = estimate, conf.low, conf.high)
+slopes
 ```
 
-The $R^2$ of `r round(summary(fit)$r.squared, 2)` is respectable.
-On a clean morphometric dataset, however, a respectable $R^2$ is
-not evidence that the model is well specified. It says the
-predictors and the outcome are related. Whether the functional
-form is right, or a variable is missing, is a question for the
-diagnostics.
+```{r}
+#| label: penguins-slopes-setup
+#| echo: false
+slope_of <- function(s) round(slopes$slope[slopes$species == s])
+ci_of <- function(s) {
+  row <- slopes[slopes$species == s, ]
+  paste(round(row$conf.low), 'to', round(row$conf.high))
+}
+slope_p <- anova(fit, fit_slopes)[2, 'Pr(>F)']
+aic_drop <- AIC(fit) - AIC(fit_slopes)
+```
+
+```{r}
+#| label: penguins-slopes-guard
+#| include: false
+# 'similar in Adelies and Chinstraps and larger in Gentoos', 'favor
+# separate slopes', and the instructor guide's typed 33, 35, and 55
+# with their intervals, and its common slope of 41 (35 to 47).
+stopifnot(
+  identical(slopes$species, c('Adelie', 'Chinstrap', 'Gentoo')),
+  abs(slope_of('Adelie') - slope_of('Chinstrap')) < 5,
+  slope_of('Gentoo') > 1.4 * slope_of('Chinstrap'),
+  slope_p < 0.01, aic_drop > 4,
+  identical(round(slopes$slope), c(33, 35, 55)),
+  ci_of('Adelie') == '24 to 42', ci_of('Chinstrap') == '22 to 47',
+  ci_of('Gentoo') == '44 to 65',
+  round(flipper_slope) == 41,
+  identical(unname(round(confint(fit)['flipper_length_mm', ])),
+            c(35, 47))
+)
+```
+
+The slope is similar in Adelies and Chinstraps and larger in Gentoos.
+In grams per millimeter it is `r slope_of('Adelie')` in Adelies (95%
+confidence interval (CI) `r ci_of('Adelie')`), `r slope_of('Chinstrap')`
+in Chinstraps (`r ci_of('Chinstrap')`), and `r slope_of('Gentoo')` in
+Gentoos (`r ci_of('Gentoo')`). These three numbers answer the agreed
+question.
+
+The data also favor separate slopes over a common one. An F-test of the
+two models gives *p* = `r format(signif(slope_p, 2), scientific = FALSE)`.
+The AIC (Akaike information criterion), a measure of fit that penalizes
+extra parameters, is `r round(aic_drop, 1)` lower with separate slopes.
+However, we report separate slopes because the question asks for them,
+not because the test favors them.
+
+### The mass that is typical at a given size
+
+Dr. Y wants to know what mass is typical for a bird of a given size. A
+slope does not say that by itself. The fitted model does, once a
+flipper length is chosen. We use the median flipper length of each
+species. A prediction interval gives the range expected for one new
+bird, which is much wider than a confidence interval for an average.
+
+```{r}
+#| label: penguins-typical
+typical <- penguins_clean |>
+  summarize(flipper_length_mm = median(flipper_length_mm),
+            .by = species) |>
+  arrange(species)
+limits <- predict(fit_slopes, typical, interval = 'prediction')
+typical <- bind_cols(typical, as_tibble(round(limits, -1)))
+typical
+```
+
+```{r}
+#| label: penguins-typical-setup
+#| echo: false
+mass_at <- function(s) {
+  row <- typical[typical$species == s, ]
+  g <- function(x) format(x, big.mark = ',')
+  paste0(g(row$fit), ' g (', g(row$lwr), ' to ', g(row$upr), ')')
+}
+flipper_at <- function(s) {
+  typical$flipper_length_mm[typical$species == s]
+}
+```
+
+```{r}
+#| label: penguins-typical-guard
+#| include: false
+# 'about 95 percent of the birds': the share of observed masses inside
+# their own prediction intervals; 'much wider': over three times the
+# confidence interval at these flipper lengths.
+local({
+  p <- suppressWarnings(predict(fit_slopes, interval = 'prediction'))
+  inside <- penguins_clean$body_mass_g >= p[, 'lwr'] &
+    penguins_clean$body_mass_g <= p[, 'upr']
+  ci <- predict(fit_slopes, typical, interval = 'confidence')
+  stopifnot(mean(inside) > 0.93, mean(inside) < 0.97,
+            all((limits[, 'upr'] - limits[, 'lwr']) >
+                  3 * (ci[, 'upr'] - ci[, 'lwr'])))
+})
+```
+
+A Gentoo with a `r flipper_at('Gentoo')` mm flipper has a predicted mass
+of `r mass_at('Gentoo')`. The range is wide because birds of the same
+size differ in mass. About 95 percent of the birds in this sample fall
+inside their own intervals. A later bird outside its interval would be
+unusual for its size, and that is the use Dr. Y described.
 
 ### Diagnostic plots
 
 ```{r}
 #| label: penguins-diag-stats
 #| echo: false
-cooks_max <- max(cooks.distance(fit))
-n_big_resid <- sum(abs(rstandard(fit)) > 3)
-fit_quad <- lm(body_mass_g ~ poly(flipper_length_mm, 2) + species,
-               data = penguins_clean)
-quad_p <- anova(fit, fit_quad)[2, "Pr(>F)"]
-quad_sd_drop <- round(100 * (1 - sigma(fit_quad) / sigma(fit)), 1)
-resid_sd <- round(tapply(residuals(fit), penguins_clean$species, sd))
+cooks_max <- max(cooks.distance(fit_slopes))
+n_big_resid <- sum(abs(rstandard(fit_slopes)) > 3)
+quad_of <- function(base) {
+  bigger <- update(base, . ~ . + I(flipper_length_mm^2))
+  anova(base, bigger)[2, 'Pr(>F)']
+}
+quad_p_common <- quad_of(fit)
+quad_p <- quad_of(fit_slopes)
+resid_sd <- round(tapply(residuals(fit_slopes),
+                         penguins_clean$species, sd))
 ```
 
 ```{r}
 #| label: penguins-diagnostics-verify
 #| include: false
-# the table calls the curvature real (p < 0.01) but small (the
-# residual SD falls by under 5 percent); it also says 'No meaningful
-# departure from normality' (Shapiro-Wilk p above 0.05, at most
-# three standardized residuals beyond 3), 'Modest heteroscedasticity
-# by species' (largest species residual SD between 1.1 and 2 times
-# the smallest), and the largest Cook's distance is 'far below the
-# conventional 0.5' (under 0.1)
-stopifnot(quad_p < 0.01, quad_sd_drop < 5,
-          shapiro.test(residuals(fit))$p.value > 0.05,
+# the table: curvature in the common-slope model (p < 0.01) but not
+# with separate slopes (p > 0.1); 'A slight skew toward heavy birds'
+# (sample skewness between 0 and 0.5, at most three standardized
+# residuals beyond 3); 'Modest' unequal spread (largest species
+# residual SD 1.05 to 2 times the smallest); Cook's distance 'far below
+# the conventional 0.5' (under 0.1)
+stopifnot(quad_p_common < 0.01, quad_p > 0.1,
+          mean(scale(residuals(fit_slopes))^3) > 0,
+          mean(scale(residuals(fit_slopes))^3) < 0.5,
           n_big_resid <= 3,
-          max(resid_sd) / min(resid_sd) > 1.1,
+          max(resid_sd) / min(resid_sd) > 1.05,
           max(resid_sd) / min(resid_sd) < 2,
           cooks_max < 0.1)
 ```
 
 ```{r}
 #| label: fig-penguins-diagnostics
-#| fig-cap: "The four standard `lm` diagnostic plots for the fitted
-#|   model. Residuals versus fitted and scale-location test the
-#|   mean and variance structure; the Q-Q plot tests the residual
+#| fig-cap: "The four standard `lm` diagnostic plots for the model with
+#|   separate slopes. Residuals versus fitted and scale-location show
+#|   the mean and variance structure; the Q-Q plot shows the residual
 #|   distribution; residuals versus leverage identifies influential
 #|   observations."
 #| fig-alt: "Four-panel regression diagnostic grid. Residuals against
 #|   fitted values fall in two clusters, Adelie and Chinstrap on the
-#|   left and Gentoo on the right, with a smoother that dips slightly
-#|   in the middle. The normal quantile-quantile plot follows its
-#|   reference line, with three points slightly above it in the upper
-#|   tail. The scale-location smoother is nearly flat, a little lower
-#|   at the largest fitted values. Residuals against leverage show
-#|   every point far inside the Cook's distance contours."
+#|   left and Gentoo on the right, around a nearly flat smoother. The
+#|   normal quantile-quantile plot follows its reference line, with the
+#|   upper tail slightly above it. The
+#|   scale-location smoother is nearly flat. Residuals against leverage
+#|   show every point far inside the Cook's distance contours."
 #| fig-scap: "Diagnostic plots for the fitted penguin model"
 #| fig-width: 7
 #| fig-height: 6
 par(mfrow = c(2, 2))
-plot(fit)
+plot(fit_slopes)
 par(mfrow = c(1, 1))
 ```
 
@@ -755,19 +1037,14 @@ Read the four panels in turn, and say what each shows rather than
 what it should show.
 
 | Panel | What it shows for this fit | Conclusion |
-|---|---|---|
-| Residuals vs fitted | Two clusters (Adelie and Chinstrap left, Gentoo right) and a smoother with a shallow dip; a quadratic flipper term improves the fit (*p* = `r format(signif(quad_p, 2), scientific = FALSE)`) | Real but small curvature: the quadratic term lowers the residual SD by only `r quad_sd_drop`%; worth a sensitivity analysis |
-| Q-Q | Points on the reference line; three birds sit slightly above it in the upper tail; standardized residuals beyond 3: `r n_big_resid` | No meaningful departure from normality |
-| Scale-location | Nearly flat; residual standard deviation (SD) is `r resid_sd[["Adelie"]]` g for Adelies, `r resid_sd[["Chinstrap"]]` g for Chinstraps, `r resid_sd[["Gentoo"]]` g for Gentoos | Modest heteroscedasticity by species; robust standard errors would be a reasonable sensitivity check |
-| Residuals vs leverage | Largest Cook's distance `r signif(cooks_max, 2)`, far below the conventional 0.5 | No single bird drives the fit |
+|:---|:------|:-----|
+| Residuals vs fitted | Two clusters, with Adelies and Chinstraps on the left and Gentoos on the right, around a nearly flat smoother | No sign of curvature. A quadratic flipper term does not improve this fit (*p* = `r signif(quad_p, 2)`), although it does improve the common-slope model (*p* = `r format(signif(quad_p_common, 1), scientific = FALSE)`) |
+| Q-Q | Points close to the line, with the upper tail slightly above it; standardized residuals beyond 3: `r n_big_resid` | A slight skew toward heavy birds. With this many birds it matters little for the slopes, as exercise 2 shows by resampling |
+| Scale-location | Nearly flat; the residual standard deviation (SD) is `r resid_sd[["Adelie"]]` g for Adelies, `r resid_sd[["Chinstrap"]]` g for Chinstraps, and `r resid_sd[["Gentoo"]]` g for Gentoos | Modest differences in spread between species |
+| Residuals vs leverage | Largest Cook's distance `r signif(cooks_max, 2)`, far below the conventional 0.5 | No single bird determines the fit |
 
-: What the standard diagnostics show for the penguin model.
-{#tbl-penguins-diagnostics}
-
-The plots are not featureless, but the features are small. The
-discipline is the same on clinical data, where the features are
-rarely small. Check, name each pattern, and decide whether it
-changes the conclusion.
+: What the standard diagnostics show for the model with separate
+slopes. {#tbl-penguins-diagnostics}
 
 ### What the four plots cannot show
 
@@ -777,7 +1054,7 @@ against it, and `sex` is the obvious candidate:
 
 ```{r}
 #| label: fig-penguins-resid-sex
-#| fig-cap: "Residuals of the main-effects model by sex, within
+#| fig-cap: "Residuals of the separate-slopes model by sex, within
 #|   species. The model omits sex, and its residuals separate by
 #|   it, strongly in Adelies and Gentoos and weakly in Chinstraps."
 #| fig-alt: "Strip plot of model residuals, one panel per species,
@@ -789,7 +1066,7 @@ against it, and `sex` is the obvious candidate:
 #| fig-width: 7
 #| fig-height: 3.5
 penguins_resid <- penguins_clean |>
-  dplyr::mutate(resid = residuals(fit)) |>
+  dplyr::mutate(resid = residuals(fit_slopes)) |>
   dplyr::filter(!is.na(sex))
 
 ggplot(penguins_resid, aes(sex, resid, color = sex)) +
@@ -801,114 +1078,125 @@ ggplot(penguins_resid, aes(sex, resid, color = sex)) +
 ```
 
 ```{r}
-#| label: penguins-resid-sex-gap
+#| label: penguins-sex-model
 #| echo: false
 sex_gap <- round(diff(tapply(penguins_resid$resid,
                              penguins_resid$sex, mean)), -1)
-fit_sex <- lm(body_mass_g ~ flipper_length_mm + species + sex,
-              data = penguins_clean)
-sex_coef <- round(coef(fit_sex)[["sexmale"]], -1)
+fit_sex <- lm(body_mass_g ~ 0 + species + species:flipper_length_mm +
+                species:sex, data = penguins_clean)
+sex_coef <- round(coef(fit_sex)[
+  paste0('species', levels(penguins_clean$species), ':sexmale')
+], -1)
+names(sex_coef) <- levels(penguins_clean$species)
+sex_slopes <- round(coef(fit_sex)[
+  paste0('species', levels(penguins_clean$species),
+         ':flipper_length_mm')
+])
+names(sex_slopes) <- levels(penguins_clean$species)
+sex_common_p <- anova(
+  lm(body_mass_g ~ 0 + species + flipper_length_mm + species:sex,
+     data = penguins_clean),
+  fit_sex
+)[2, 'Pr(>F)']
 ```
 
 ```{r}
 #| label: penguins-resid-sex-verify
 #| include: false
-# males above females overall, and the gap is large in Adelies and
-# Gentoos and small in Chinstraps (under a quarter of the smaller of
-# the other two), as the text says; the residuals 'pass for normal'
-# (Shapiro-Wilk p above 0.05)
-gap_by_species <- with(penguins_resid,
-                       tapply(resid[sex == "male"], species[sex == "male"],
-                              mean) -
-                         tapply(resid[sex == "female"],
-                                species[sex == "female"], mean))
-stopifnot(sex_gap > 0,
-          gap_by_species[["Chinstrap"]] <
-            0.25 * min(gap_by_species[c("Adelie", "Gentoo")]),
-          shapiro.test(residuals(fit))$p.value > 0.05)
-# the residual gap 'understates' the adjusted difference because
-# males have longer flippers on average
+# males above females overall; the gap is large in Adelies and Gentoos
+# and smaller in Chinstraps (under half of the smaller of the other
+# two); the slopes all fall once sex is added and 'no longer clearly
+# differ' (p > 0.1); 'Males also have longer flippers'; the instructor
+# guide's 'about 600 g ... and 190 g'
 local({
-  flipper <- tapply(penguins_resid$flipper_length_mm,
-                    penguins_resid$sex, mean)
-  stopifnot(sex_coef > sex_gap,
-            flipper[["male"]] > flipper[["female"]])
+  gap <- with(penguins_resid,
+              tapply(resid, list(species, sex), mean))
+  gap <- gap[, 'male'] - gap[, 'female']
+  flipper <- with(penguins_resid,
+                  tapply(flipper_length_mm, list(species, sex), mean))
+  stopifnot(
+    sex_gap > 0,
+    gap[['Chinstrap']] < 0.5 * min(gap[c('Adelie', 'Gentoo')]),
+    all(sex_slopes < round(slopes$slope)),
+    sex_common_p > 0.1,
+    all(flipper[, 'male'] > flipper[, 'female']),
+    identical(unname(sex_coef), c(600, 190, 600)),
+    identical(unname(sex_slopes), c(16, 27, 23))
+  )
 })
 ```
 
-The males' residuals average `r sex_gap` g above the females'.
-That gap pools the three species, and it understates the
-difference between the sexes at the same flipper length and
-species. Males also have longer flippers, so the flipper term has
-already absorbed part of the difference. A model that adds `sex`
-estimates the adjusted difference directly, `r sex_coef` g. The
-residual gap is large in Adelies and
-Gentoos and small in Chinstraps, which is itself a finding a
-report should mention. The four standard plots gave no hint of
-it. The residuals' overall distribution is a symmetric mixture of
-two shifted groups, and it passes for normal. Whether to
-add `sex` depends on the question. To describe mass as a function
-of flipper length within species, the model stands, and the sex
-structure belongs in the report. To predict mass, add `sex` and
-handle its missing values as the large language model (LLM) prompt above lays out.
+The males' residuals average `r sex_gap` g above the females'. The
+four standard plots gave no hint of it. The gap is large in Adelies and
+Gentoos and smaller in Chinstraps.
+
+Males also have longer flippers, so sex and flipper length are related.
+Adding `sex` to the model therefore changes the slopes as well. At the
+same flipper length, males are heavier by about `r sex_coef[['Adelie']]`
+g in Adelies, `r sex_coef[['Chinstrap']]` g in Chinstraps, and
+`r sex_coef[['Gentoo']]` g in Gentoos. The slopes fall to
+`r sex_slopes[['Adelie']]`, `r sex_slopes[['Chinstrap']]`, and
+`r sex_slopes[['Gentoo']]` g per mm. They no longer clearly differ
+between species (*p* = `r signif(sex_common_p, 2)`).
+
+The two models answer different questions. The agreed model describes
+birds whose sex is not known, which is the usual case in the field. The
+model with `sex` describes birds of the same sex. The second analysis
+was not in the intake document. The report gives it, labels it
+exploratory, and tells Dr. Y that a baseline that records sex would be
+more precise.
 
 ::: {.callout-warning title='Pitfall'}
 **Four clean diagnostic plots do not mean a well-specified
-model.** They test the shape of the residuals against the fitted
+model.** They show the shape of the residuals against the fitted
 values, not whether a variable is missing. An omitted variable
-whose effect is roughly symmetric hides inside residuals that look
-normal and evenly spread. Plot the residuals against every
+whose association is roughly symmetric leaves residuals that look
+close to normal and evenly spread. Plot the residuals against every
 candidate variable you left out.
 :::
 
-### The interaction model
+### A change of mind
+
+After the model is fitted, Dr. Y sends another message:
+
+> One more thing. The Adelie flippers got longer, from about 187 mm in
+> 2007 to 192 mm in 2009. Can we say that they are adapting to the
+> warming?
 
 ```{r}
-#| label: penguins-aic-drop
-#| echo: false
-aic_drop <- AIC(fit) -
-  AIC(lm(body_mass_g ~ flipper_length_mm * species,
-         data = penguins_clean))
+#| label: penguins-adelie-season
+penguins_clean |>
+  filter(species == 'Adelie') |>
+  summarize(birds = n(),
+            mean_flipper = round(mean(flipper_length_mm), 1),
+            .by = year)
 ```
 
 ```{r}
-#| label: penguins-aic-verify
+#| label: penguins-adelie-guard
 #| include: false
-# 'favors the larger model clearly': relative likelihood below 0.05.
-# The paragraph also says 'three checks point to a richer model:
-# curvature, species-specific slopes, and sex', so assert all three
-# here: the quadratic term (p < 0.01), the interaction (AIC above),
-# and the residual gap between the sexes.
-stopifnot(aic_drop > 0, exp(-aic_drop / 2) < 0.05,
-          quad_p < 0.01, sex_gap > 0,
-          # 'adequate for describing the within-species slope': the
-          # curvature lowers the residual SD by under 5 percent
-          quad_sd_drop < 5)
+# Dr. Y's 'about 187 mm in 2007 to 192 mm in 2009'
+local({
+  adelie <- subset(penguins_clean, species == 'Adelie')
+  m <- round(tapply(adelie$flipper_length_mm, adelie$year, mean))
+  stopifnot(m[['2007']] == 187, m[['2009']] == 192)
+})
 ```
 
-The main-effects model is adequate for describing the
-within-species slope, but three checks point to a richer model:
-curvature, species-specific slopes, and sex. Report it with those
-checks, rather than adding terms until nothing is left. An
-interaction model, `body_mass_g ~ flipper_length_mm * species`,
-gives each species its own slope at the cost of two parameters.
-Its AIC (Akaike information criterion) is `r round(aic_drop, 1)`
-lower. An AIC difference of $\Delta$ gives the simpler model a
-relative likelihood of $e^{-\Delta/2}$ against the larger one. Here
-that is about `r signif(exp(-aic_drop / 2), 2)`, which favors the
-larger model clearly, though AIC alone does not decide what to
-report. Whether to report it
-depends on three things. The first is whether different slopes
-make biological sense (different body shapes make them
-plausible). The second is whether the goal is description or
-prediction. The third is the audience. The defensible choice is to
-report both, with the AIC comparison, and let the reader see the
-trade-off. Reporting the larger model because it has more p-values
-is the wrong reason.
+The averages are correct, and the conclusion does not follow. The file
+covers three seasons and has no climate measurement. Different birds,
+or a change in how flippers were measured, could produce the same
+shift. Three seasons are also too few to separate a trend from ordinary
+variation between years.
+
+A useful reply has four parts. It confirms the averages, labels them
+exploratory, says what data would be needed, and says whether the
+request is new work. Here the needed data are a longer series and a
+climate record. That is a new project with its own intake document.
 
 ### What the model licenses you to say
 
-The coefficient of `r flipper_slope` g per mm is an association.
+Each slope is an association.
 It is tempting to call it 'the effect of flipper length on body
 mass'. However, the word 'effect' claims something the analysis
 cannot support. @fig-penguins-dag sketches the plausible causal
@@ -959,47 +1247,47 @@ reading before your first observational analysis. Habit 11
 
 ### Exercises
 
-2. Extend the analysis: fit the interaction model
-   `body_mass_g ~ flipper_length_mm * species`. Test the
-   interaction, and report the AIC against the main-effects model.
+2. The model treats every bird as independent, but the birds were
+   sampled in pairs, two adults to a nest. Check whether the pairing
+   matters. Resample whole nests 2,000 times, refit the model each
+   time, and compare the percentile intervals for the three slopes with
+   those in the chapter.
 
 ::: {.callout-note collapse='true' title='Solution'}
 ```{r}
 #| label: soln-23-1
-#| message: false
-main <- lm(body_mass_g ~ flipper_length_mm + species,
-           data = penguins_clean)
-inter <- lm(body_mass_g ~ flipper_length_mm * species,
-            data = penguins_clean)
+rows_by_nest <- split(seq_len(nrow(penguins_clean)),
+                      penguins_clean$nest)
 
-anova(main, inter)
-AIC(main, inter)
+set.seed(20261224)
+boot_slopes <- replicate(2000, {
+  nests <- sample(length(rows_by_nest), replace = TRUE)
+  rows <- unlist(rows_by_nest[nests], use.names = FALSE)
+  refit <- update(fit_slopes, data = penguins_clean[rows, ])
+  coef(refit)[4:6]
+})
+rownames(boot_slopes) <- levels(penguins_clean$species)
+round(apply(boot_slopes, 1, quantile, c(0.025, 0.975)))
 ```
 
 ```{r}
 #| label: soln-23-1-guard
 #| include: false
-# 'here they happen to agree': both favor the interaction model (F
-# test p < 0.05 and a lower AIC); the implicit alpha is about 0.14
-inter_p <- anova(main, inter)[2, "Pr(>F)"]
-stopifnot(inter_p < 0.05, AIC(inter) < AIC(main),
-          abs(pchisq(4, 2, lower.tail = FALSE) - 0.135) < 0.001)
+# 'close to those of the model': every limit within 5 g per mm
+nest_ci <- apply(boot_slopes, 1, quantile, c(0.025, 0.975))
+stopifnot(
+  length(rows_by_nest) == 172,
+  max(abs(nest_ci - t(as.matrix(slopes[c('conf.low',
+                                         'conf.high')])))) < 5
+)
 ```
 
-The interaction asks whether the mass-per-millimeter slope differs
-by species. It does not ask whether the species differ in mass.
-The `anova()` F-test and the AIC comparison ask different
-questions. The F-test asks whether the two extra slopes are
-distinguishable from zero at your alpha. AIC asks whether they
-improve expected out-of-sample fit enough to pay for two
-parameters. For two added parameters AIC prefers the larger model
-when the likelihood-ratio statistic exceeds 4, an implicit alpha
-of about `r round(pchisq(4, 2, lower.tail = FALSE), 2)`. The two
-can therefore disagree, and here they happen to agree
-(F-test *p* = `r format(signif(inter_p, 2), scientific = FALSE)`,
-AIC lower by `r round(aic_drop, 1)` for the interaction model).
-State which comparison you report, and why, before you see
-either.
+The intervals are close to those of the model. Every limit moves by
+less than 5 g per mm. Pairing two birds in a nest therefore changes
+little here. The check still belongs in the report as one sentence,
+because a reader who knows the design will ask. Resampling single birds
+would not answer the question, since it ignores the pairs in the same
+way the model does.
 :::
 
 3. Fit a multinomial regression of `species` on the four
@@ -1063,19 +1351,169 @@ description of these birds. It should not become 'species
 increases mass'.
 :::
 
-## Test, report, and automate {#sec-penguins-test}
+## Report: the document and the memo {#sec-penguins-report}
+
+### The report
+
+The report, `report.qmd`, is short and contains no new analysis. Its
+setup chunk loads the derived dataset and fits the agreed model. It has
+four parts.
+
+| Part | What it says | Source |
+|:---|:------|:-----|
+| Question | The question, copied from the intake document | `intake.md` |
+| Methods | How birds were sampled, how many were dropped and why, and the model | Computed counts |
+| Results | The scatter plot, the three slopes with intervals, the typical masses, and the exploratory finding on sex | `fit_slopes`, `typical`, `fit_sex` |
+| Limits | No population counts, no climate data, two adults to a nest, possible repeat birds | The meeting and the import checks |
+
+: The parts of the report. {#tbl-penguins-report}
+
+In the source, each number is an inline expression. The first results
+sentence could be written as follows, using two small helper functions
+that round an estimate and its interval:
+
+```markdown
+In Adelies, body mass was higher by `{{r}} slope_of('Adelie')` g
+for each additional millimeter of flipper length
+(95% CI `{{r}} ci_of('Adelie')`).
+```
+
+```{r}
+#| label: penguins-memo-guard
+#| include: false
+# The results sentence's 'higher', and the memo's 'In all three
+# species, penguins with longer flippers were heavier', 'Two birds with
+# no measurements were left out', and 'males were heavier'.
+stopifnot(all(slopes$conf.low > 0), all(sex_coef > 0),
+          nrow(penguins) - nrow(penguins_clean) == 2)
+```
+
+It renders as:
+
+> In Adelies, body mass was higher by `r slope_of('Adelie')` g for each
+> additional millimeter of flipper length (95% CI
+> `r ci_of('Adelie')`).
+
+::: {.callout-important title='LLM prompt'}
+Ask for a draft results paragraph, and treat it as a draft.
+
+> **Context.** Below are the output of
+> `broom::tidy(fit_slopes, conf.int = TRUE)` for
+> `lm(body_mass_g ~ 0 + species + species:flipper_length_mm)`, with
+> one row per penguin, and the agreed question from the intake
+> document.
+>
+> **Constraints.** Report estimates with 95% confidence intervals,
+> not p-values alone. Use 'is associated with', never 'effect' or
+> 'increases'. Write every number as a Quarto inline expression
+> (`{{r}} ...`) referring to `fit_slopes`, not as a literal.
+>
+> **Criteria.** Answer the agreed question in the first sentence.
+> Give one slope for each species with its unit. State that the rows
+> are a planned sample and not a count of the population.
+
+*Failure mode.* Models call the slope an effect, add a sentence about
+climate that the data cannot support, or type numbers that are
+rounded differently from the table. *Check.* Render the paragraph,
+change the data (drop the 2009 rows), and render again. The numbers
+must change. Then compare every claim with the intake document.
+:::
+
+### The memo
+
+A memo is one page to the investigator. It opens with the finding, so a
+reader who stops after one sentence still has the answer. For now, four
+parts are enough: the finding, what it is based on, its limits, and
+what you ask the reader to do. @sec-communicating-memo develops the
+form for harder results.
+
+> **To:** Dr. Y, Ecology
+>
+> **From:** A. Statistician
+>
+> **Re:** Body mass and flipper length in three penguin species
+>
+> **Finding.** In all three species, penguins with longer flippers were
+> heavier. For each additional millimeter, the average difference was
+> `r slope_of('Adelie')` g in Adelies (95% CI `r ci_of('Adelie')`),
+> `r slope_of('Chinstrap')` g in Chinstraps
+> (`r ci_of('Chinstrap')`), and `r slope_of('Gentoo')` g in Gentoos
+> (`r ci_of('Gentoo')`).
+>
+> The typical mass at each species' median flipper length is below, with
+> the range expected for one bird.
+>
+> - Adelie, `r flipper_at('Adelie')` mm: `r mass_at('Adelie')`
+> - Chinstrap, `r flipper_at('Chinstrap')` mm: `r mass_at('Chinstrap')`
+> - Gentoo, `r flipper_at('Gentoo')` mm: `r mass_at('Gentoo')`
+>
+> **Basis.** The estimates come from `r nrow(penguins_clean)` adults
+> measured at study nests in 2007 to 2009. Two birds with no
+> measurements were left out.
+>
+> **Limits.** The birds are a planned sample, so these data cannot show
+> whether the populations are changing. They contain no climate
+> measurement. In an exploratory analysis, males were heavier than
+> females with the same flipper length, by about
+> `r min(sex_coef)` to `r max(sex_coef)` g depending on the species.
+>
+> **Request.** Please use these estimates as the baseline for later
+> seasons, and record sex wherever possible. Please also ask the other
+> group whether they can share the colony counts. We need those before
+> we can say anything about population change.
+
+::: {.callout-tip title='Verification'}
+Change one value in a copy of the raw file, run `scripts/prepare.R`,
+and render the memo. The numbers in the memo should change. Then read
+the first sentence of the finding alone. It should answer the question
+in the intake document.
+:::
+
+## Present: the closing meeting {#sec-penguins-present}
+
+The project ends as it began, in a conversation with Dr. Y. You give a
+five-minute talk and then answer questions for five minutes.
+@sec-presenting builds the talk for this project slide by slide.
+
+Expect three questions. The answers below are short because Dr. Y will
+remember only a sentence from each.
+
+| Dr. Y asks | A direct answer |
+|:----|:------|
+| 'So are the populations changing?' | 'These data cannot say. The team chose how many nests to sample. The colony counts could answer it.' |
+| 'Does a longer flipper make a bird heavier?' | 'The two go together. Both reflect the size of the bird, so I would not say one causes the other.' |
+| 'What did you leave out?' | 'Two birds that were never measured, and sex. Males are heavier than females with the same flippers.' |
+
+: Three questions for the closing meeting.
+{#tbl-penguins-questions}
+
+::: {.callout-note collapse='true' title='Check'}
+**Question.** The talk is finished. How do you find out whether it
+worked?
+
+**Answer.** Ask Dr. Y to say back the finding and its main limit. A
+successful talk leaves Dr. Y able to say two things. Heavier birds had
+longer flippers in every species, and the file cannot show population
+change. If Dr. Y still plans to tell their group that Gentoos are
+taking over, the talk did not work.
+:::
+
+## Optional: test, automate, and deposit {#sec-penguins-test}
+
+This section turns the project into a research compendium, the larger
+structure that Part II teaches. It is not required for the penguins
+project. Read it after @sec-testing, or use it as a second example
+when you build the ADNI compendium.
 
 ### Tests on the data and the model
 
-The checks so far ran once, in this chapter. A compendium needs
-them to run every time the analysis does, so they belong in a test
-file. Following Habit 9, the tests below check statistics, not
-shapes. They check the denominator, the factor levels the model's
-reference category depends on, and the slope itself, re-derived by
-an independent route. In a model with a common slope, the
-within-species slope equals the pooled within-species covariance
-of flipper length and mass divided by the pooled within-species
-variance of flipper length. It can therefore be computed without
+The checks so far ran once. A compendium runs them every time the
+analysis does, so they belong in a test file. Following Habit 9, the
+tests below check statistics, not shapes. They check the number of
+birds, the factor levels, and the slopes themselves, computed by a
+second route. With a separate slope for each species, each slope equals
+the covariance of flipper length and mass within that species divided
+by the variance of flipper length. It can therefore be computed without
 `lm()`.
 
 ```{r}
@@ -1084,33 +1522,31 @@ variance of flipper length. It can therefore be computed without
 # inst/tinytest/test-penguins-model.R
 penguins_clean <- tidyr::drop_na(palmerpenguins::penguins,
                                  body_mass_g, flipper_length_mm)
-fit <- lm(body_mass_g ~ flipper_length_mm + species,
-          data = penguins_clean)
+fit_slopes <- lm(
+  body_mass_g ~ 0 + species + species:flipper_length_mm,
+  data = penguins_clean
+)
 
 expect_equal(nrow(penguins_clean), 342L,
-             info = "only the two rows missing a modeled variable dropped")
+             info = "only the two unmeasured birds are dropped")
 expect_equal(sum(is.na(penguins_clean$sex)), 9L,
-             info = "rows missing only sex are kept")
+             info = "birds missing only sex are kept")
 expect_identical(levels(penguins_clean$species),
                  c("Adelie", "Chinstrap", "Gentoo"),
-                 info = "Adelie is the reference level")
-expect_equal(nobs(fit), nrow(penguins_clean),
-             info = "lm() used every analytic row")
+                 info = "species are in the expected order")
+expect_equal(nobs(fit_slopes), nrow(penguins_clean),
+             info = "lm() used every row")
 
-by_species <- split(penguins_clean, penguins_clean$species)
-sxy <- sum(vapply(by_species, \(d) {
-  sum((d$flipper_length_mm - mean(d$flipper_length_mm)) *
-        (d$body_mass_g - mean(d$body_mass_g)))
-}, numeric(1)))
-sxx <- sum(vapply(by_species, \(d) {
-  sum((d$flipper_length_mm - mean(d$flipper_length_mm))^2)
-}, numeric(1)))
-expect_equal(unname(coef(fit)["flipper_length_mm"]), sxy / sxx,
-             info = "slope equals the pooled within-species estimate")
-
-ci <- confint(fit)["flipper_length_mm", ]
-expect_true(ci[1] > 0,
-            info = "the within-species association is positive")
+by_hand <- vapply(
+  split(penguins_clean, penguins_clean$species),
+  \(d) cov(d$flipper_length_mm, d$body_mass_g) /
+    var(d$flipper_length_mm),
+  numeric(1)
+)
+expect_equal(unname(coef(fit_slopes)[4:6]), unname(by_hand),
+             info = "slopes equal covariance over variance")
+expect_true(all(confint(fit_slopes)[4:6, 1] > 0),
+            info = "every within-species association is positive")
 ```
 
 ```{r}
@@ -1122,9 +1558,9 @@ stopifnot(nrow(penguins_clean) == 342,
 ```
 
 The expected counts (342 and 9) are written into the test on
-purpose. They are the denominator the methods section states, and
+purpose. They are the numbers the report states, and
 the test exists to fail if a later change to the cleaning moves
-it. In a project the chunk is the file
+them. In a project the chunk is the file
 `inst/tinytest/test-penguins-model.R`. Here, the chunk below
 writes it to a temporary file and runs it as `tinytest` would.
 
@@ -1164,26 +1600,30 @@ stopifnot(identical(as.logical(mutant_results),
                     c(FALSE, FALSE, TRUE, TRUE, TRUE, TRUE)))
 ```
 
-The denominator and the kept-`sex` tests fail. The slope test
-passes, because the slope is recomputed from the same wrong data.
+The tests of the two counts fail. The slope test
+passes, because the slopes are recomputed from the same wrong data.
 That is why the suite needs both kinds of test.
 :::
 
-### The paper
+### The compendium
 
-The compendium's manuscript, `analysis/paper/paper.qmd`, is short
-and contains no new analysis. Its setup chunk loads the data,
-applies the same `drop_na()`, and fits the same model. Its Methods
-section states the denominator with inline code
-(`{{r}} nrow(penguins_clean)`, and the number dropped as a
-difference). Its Results section cross-references the scatter
-plot and a coefficient table produced by `broom::tidy()`. The full
-pattern, a Quarto document whose every number is computed, is the
-worked example of @sec-quarto-worked. The compendium layout that
-holds it is in @sec-zzcollab-assemble. Rendering inside the
-container (display-only) reproduces the paper from raw data to
-typeset output. The canonical image's default command renders
-`analysis/paper/paper.qmd` (@sec-rrtools-build):
+Assemble the compendium by hand as @sec-zzcollab-assemble does, or
+automate it with a tool such as the in-house `zzcollab` framework
+(@sec-zzcollab-optional). By hand, the layout and the lockfile come
+from two packages (display-only, because these commands create a
+project):
+
+```r
+rrtools::use_compendium("penguins")
+rrtools::use_analysis()
+renv::init()
+```
+
+Copy the canonical Dockerfile of @sec-docker-canonical, with its
+`.dockerignore`, to the project root. Move the report to
+`analysis/paper/paper.qmd`, which the image's default command renders
+(@sec-rrtools-build). Rendering inside the container (display-only)
+rebuilds the report from the raw file:
 
 ```bash
 docker build --platform linux/amd64 -t penguins .
@@ -1191,35 +1631,8 @@ docker run --rm --platform linux/amd64 \
   -v "$(pwd)/analysis/paper:/work/analysis/paper" penguins
 ```
 
-In a `zzcollab` project the equivalent is
-`make docker-render-qmd FILE=analysis/paper/paper.qmd`
-(@tbl-zzcollab-make).
-
-::: {.callout-important title='LLM prompt'}
-Ask for a draft results paragraph, and treat it as a draft.
-
-> **Context.** Below are the output of
-> `broom::tidy(fit, conf.int = TRUE)` and `broom::glance(fit)` for
-> `lm(body_mass_g ~ flipper_length_mm + species)` fitted to
-> `palmerpenguins` (Adelie is the reference level), and the
-> species means of body mass and flipper length.
->
-> **Constraints.** Report estimates with 95% confidence intervals,
-> not p-values alone. Use 'is associated with', never 'effect' or
-> 'increases'. Write every number as a Quarto inline expression
-> (`{{r}} ...`) referring to `fit`, not as a literal.
->
-> **Criteria.** State that species coefficients are differences at
-> equal flipper length, and give the raw species difference beside
-> the adjusted one. Name Adelie as the reference.
-
-*Failure mode.* Models report the adjusted species coefficient as
-the species difference, call the slope an effect, or type numbers
-that are rounded differently from the table. *Check.* Render the
-paragraph, change the data (drop the Gentoo rows), and render
-again. Every number must change. Then read the paragraph against
-the Check at the end of @sec-penguins-model.
-:::
+Run the audit of @sec-zzcollab-audit before you call the structure
+finished.
 
 ### Continuous integration
 
@@ -1260,7 +1673,7 @@ pin each action by commit or commit a workflow lockfile, as
 
 ### Exercises
 
-4. Add the multinomial model of exercise 3 to the compendium as a
+4. *Uses Part II.* Add the multinomial model of exercise 3 to the compendium as a
    second analysis script with its own test file, and confirm that
    the CI job passes, then fails when you plant a bug.
 
@@ -1290,7 +1703,7 @@ The denominator test catches wrong data. Each test covers a
 failure the other cannot.
 :::
 
-## Deposit {#sec-penguins-deposit}
+### Deposit {#sec-penguins-deposit}
 
 A tag marks the commit the paper was rendered from. An archive
 gives it a DOI (digital object identifier) that outlives the
@@ -1310,8 +1723,8 @@ Its README answers five questions:
 | README section | Content |
 |---|---|
 | What | One paragraph on the question and the dataset |
-| How to reproduce | `docker build`, then `docker run`, as in the paper section above; with `zzcollab`, `make docker-build`, then `make docker-render-qmd FILE=analysis/paper/paper.qmd` |
-| Where the data are | In the `palmerpenguins` package, at the version in `renv.lock` |
+| How to reproduce | `docker build`, then `docker run`, as shown above |
+| Where the data are | In the repository (`data/raw/`) and in the `palmerpenguins` package |
 | License | MIT for the code (`LICENSE` at the root); CC BY 4.0 for the paper's text and figures (@sec-federal) |
 | How to cite | `CITATION.cff` with the DOI and the authors |
 
@@ -1343,22 +1756,23 @@ version, which is what a paper's citation needs.
 
 ## Rules of thumb
 
-1. **Habit 1: the compendium is the unit.** Scaffold before the
-   first line of analysis code, and deposit the whole compendium,
-   not the paper.
-2. **Habit 9: test the statistics, not the shape.** Assert the
-   denominator and re-derive a key estimate; a column-exists test
-   passes on a wrong answer.
-3. **Habit 11: match the verb to the design.** A cross-sectional
-   coefficient is an association; say so, and say why.
+1. **Question the request before you open the file.** Ask how the rows
+   were chosen. A test that runs can still answer the wrong question.
+2. **Habit 2: raw data are evidence.** Build the analysis dataset with a
+   script, and check the key before trusting a column named 'ID'.
+3. **Plot the residuals against what you left out.** The standard plots
+   show only the variables in the model.
+4. **Habit 11: lead with the answer, and match the verb to the design.**
+   A coefficient from these data is an association. Say so in the
+   memo's first sentence and in the talk.
 
 ## Cumulative practice
 
 5. *Cumulative (uses @sec-docker, @sec-zzcollab, and @sec-testing,
    in Part II; do it after those chapters).* Reproduce this chapter's
    compendium from scratch: scaffold it, add the cleaning, model,
-   paper, tests, and CI workflow, and render it inside the
-   container. Confirm that every number in the rendered paper
+   report, tests, and CI workflow, and render it inside the
+   container. Confirm that every number in the rendered report
    matches the numbers in this chapter, and that the test suite
    catches the planted bug from @sec-penguins-test.
 6. *On your own work (no key).* Deposit a compendium of your own to
@@ -1367,23 +1781,24 @@ version, which is what a paper's citation needs.
 
 ## Cheat sheet
 
-| Step | Command | Check |
-|---|---|---|
-| Scaffold | The layout of @sec-zzcollab-assemble, or `zzc tidyverse` (the authors' `zzcollab`, optional) | Pillar audit passes |
-| Map missingness | `naniar::vis_miss(df)` | Pattern explained |
-| Drop for the model | `tidyr::drop_na(df, y, x)` | `nrow()` matches the methods |
-| Table 1 | `gtsummary::tbl_summary(df, by = group)` | Missing shown as a row |
-| Fit | `lm(y ~ x + group, data = df)` | Reference level stated |
+| Activity | What to do | Check |
+|:--|:------|:-----|
+| Engage | Ask how the rows were chosen and what the answer is for; write `intake.md` | The investigator agrees to the question as written |
+| Import | `readr::read_csv(path, col_types = cols(...))` | `nrow(problems(raw)) == 0`; the key has no duplicates |
+| Process | One script from raw to derived; `tidyr::drop_na(df, y, x)` | `nrow()` matches the report |
+| Describe | `gtsummary::tbl_summary(df, by = group)` | Missing shown as a row |
+| Fit | `lm(y ~ 0 + group + group:x, data = df)` | One slope per group, as the question asks |
 | Diagnose | `plot(fit)`; residuals against omitted variables | Each pattern named |
-| Test | `tinytest::run_test_dir("inst/tinytest")` | A planted bug fails |
-| Render | `docker build`, then `docker run` (@sec-rrtools-build); with `zzcollab`, `make docker-render-qmd FILE=...` | Numbers change when data change |
-| Tag | `git tag -a v1.0 -m "..."` | `git show v1.0` |
-| Deposit | GitHub release with Zenodo enabled | DOI resolves |
+| Report | Inline expressions; a memo that opens with the finding | Numbers change when the data change |
+| Present | Five minutes, then questions | The investigator repeats the finding and its limit |
+| Optional | `tinytest`, continuous integration, a tag, and a DOI | A planted bug fails; the DOI resolves |
 
-: The analysis arc at a glance. {#tbl-penguins-cheat-sheet}
+: The penguins project at a glance. {#tbl-penguins-cheat-sheet}
 
 ## Further reading
 
+- [@gorman2014ecological], the study that collected the data. Its
+  methods section answers most of the questions in the meeting.
 - [@horst2022palmerpenguins], the *R Journal* paper introducing
   the dataset.
 - [@hernan2018cword], on saying 'causal' when the question is
@@ -1393,41 +1808,17 @@ version, which is what a paper's citation needs.
 
 ## Prerequisites answers {#sec-quiz-answers-23}
 
-```{r}
-#| label: penguins-missing-sex-guard
-#| include: false
-# answer 1 says sex is the most commonly missing variable
-stopifnot(names(which.max(colSums(is.na(penguins)))) == "sex")
-```
-
-1. `palmerpenguins::penguins` contains
-   `r sum(!complete.cases(penguins))` rows with at least one
-   missing value (most commonly `sex`). First document the
-   missing pattern (`naniar::vis_miss()`), then choose a strategy
-   before analysis. Drop only rows missing a variable the model
-   uses. Complete case is then defensible when missingness
-   plausibly does not depend on the outcome given the covariates,
-   as the chapter argues is the case here. That is the condition.
-   It is not MCAR (missing completely at random), and it is not a
-   percentage threshold. Multiple imputation, with the outcome in
-   the imputation model, is preferable when a covariate's
-   missingness may depend on the observed outcome, or when the
-   dropped rows carry precision worth recovering. If the outcome's
-   missingness depends on the unobserved outcome itself, as in the
-   unweighed heaviest birds of the Check in @sec-penguins-clean,
-   neither complete
-   case nor standard imputation is unbiased; a sensitivity
-   analysis is needed (@sec-missing).
-2. A research compendium (@sec-zzcollab): the Five Pillars,
-   assembled by hand from the `rrtools` layout, `renv`, and the
-   canonical Dockerfile, or automated, for example with the
-   authors' `zzcollab`:
-   `mkdir penguins && cd penguins && zzc tidyverse`. The analysis
-   code goes in `analysis/scripts/`, the manuscript in
-   `analysis/paper/`, and the tests in `inst/tinytest/`.
-3. A residuals-vs-fitted plot. It reveals non-linearity,
+1. Each row is a bird the team sampled, and the team planned a fixed
+   number of nests each season. The number of rows reflects that plan
+   and the fieldwork, not the size of the population. Evidence of
+   change would need counts of the colony, made the same way each
+   year.
+2. Only the rows missing body mass or flipper length. There are two,
+   and both are birds that were never sampled. The nine rows missing
+   only `sex` stay, because the model does not use it. Report them as
+   missing in Table 1.
+3. A residuals-vs-fitted plot. It shows non-linearity,
    non-constant variance, and systematic lack of fit in a single
-   view. Read it, and the other three diagnostic plots, for what
-   they actually show. Then plot the residuals against variables
-   the model omits. Only then interpret the regression coefficient
-   as the association between flipper length and body mass.
+   view. Read the other three diagnostic plots as well. Then plot the
+   residuals against variables the model omits. Only then interpret the
+   coefficient as the association between flipper length and body mass.

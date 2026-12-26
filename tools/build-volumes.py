@@ -15,7 +15,7 @@ naming the chapter and its volume (a printed volume cannot hyperlink
 into a book it is not bound with). The chapter number used in that
 prose is computed from each volume's OWN numbering (every volume
 restarts chapter numbering at the Introduction, same as any
-multi-volume print book), never the single-book's 1-35 numbering.
+multi-volume print book), never the single-book's 1-36 numbering.
 Shared assets (images, the bibliography, the pipeline-diagram
 helper, the PDF-answers filter) are symlinked back to
 analysis/report/, so there is exactly one copy of each.
@@ -82,6 +82,7 @@ CHAPTER_TITLES = {
     '19-cdisc': 'Clinical Data Standards: CDISC, SDTM, and ADaM',
     '22-sas': 'SAS for R Programmers',
     '23-penguins': 'Case Study: Palmer Penguins',
+    '26-presenting': 'Presenting to the Investigator',
     '24-adni': 'Case Study: ADNI MCI Prediction',
     '25d-ethics': 'Ethics Beyond Compliance',
     '25b-communicating': 'Communicating a Finished Analysis',
@@ -127,7 +128,7 @@ VOLUME_STRUCTURE = {
     ],
     2: [
         ('vol2-part-4', ['11-quarto', '10b-targets', '06-cloud']),
-        ('vol2-part-7', ['25b-communicating', '25c-federal']),
+        ('vol2-part-7', ['25b-communicating', '26-presenting', '25c-federal']),
     ],
     3: [
         ('vol3-compliance', ['02b-deidentification', '02c-deident-practice', '25d-ethics']),
@@ -303,7 +304,7 @@ def main():
         # .Rprofile points renv at the repository root ('../..' from any
         # sibling of analysis/report), so each volume uses the project
         # library without a hand-set R_LIBS_USER, locally and in CI.
-        for item in ['_pipeline.R', '_habits.md', 'references.bib', '_filters', 'images',
+        for item in ['_pipeline.R', '_habits.md', '_penguins-request.md', 'references.bib', '_filters', 'images',
                      '.Rprofile']:
             s = REPORT / item
             if s.exists():
