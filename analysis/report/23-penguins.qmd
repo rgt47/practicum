@@ -561,8 +561,12 @@ columns in `drop_na()`.
 The script ends by writing the dataset (display-only):
 
 ```r
+dir.create('data/derived', recursive = TRUE, showWarnings = FALSE)
 readr::write_csv(penguins_clean, 'data/derived/penguins_clean.csv')
 ```
+
+The first line is needed because `write_csv()` does not create a missing
+folder, and Git does not store an empty one.
 
 From then on, `Rscript scripts/prepare.R` rebuilds the analysis dataset
 from the raw file. Delete `data/derived/` and run it once to confirm.
@@ -1071,7 +1075,9 @@ penguins_resid <- penguins_clean |>
 
 ggplot(penguins_resid, aes(sex, resid, color = sex)) +
   geom_hline(yintercept = 0, color = "grey60") +
-  geom_jitter(width = 0.15, alpha = 0.6) +
+  geom_point(position = position_jitter(width = 0.15, height = 0,
+                                        seed = 1),
+             alpha = 0.6) +
   scale_color_brewer(palette = "Dark2", guide = "none") +
   facet_wrap(~ species) +
   labs(x = NULL, y = "Residual (g)")
