@@ -304,7 +304,8 @@ def main():
         # .Rprofile points renv at the repository root ('../..' from any
         # sibling of analysis/report), so each volume uses the project
         # library without a hand-set R_LIBS_USER, locally and in CI.
-        for item in ['_pipeline.R', '_habits.md', '_penguins-request.md', 'references.bib', '_filters', 'images',
+        for item in ['_pipeline.R', '_habits.md', '_penguins-request.md', 'references.bib', 'apa.csl',
+                     '_filters', 'images',
                      '.Rprofile']:
             s = REPORT / item
             if s.exists():
