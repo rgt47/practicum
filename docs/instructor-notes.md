@@ -1121,6 +1121,15 @@ executed stand-in. `vanbuuren2018flexible`
 was dropped from Further reading (it is cited in @sec-missing) to
 keep the list at three.
 
+*Revision, December 2026.* The chapter became the worked version of the
+Part II project, with a fictional investigator, Dr. N. The generator's
+table is now also split into six raw files (`R/adni.R`,
+`analysis/scripts/make_adni.R`), which the chapter imports and joins.
+The plan precedes the cohort in the text. The overall risk is a
+Kaplan-Meier estimate, and the Cox sensitivity analysis named in the
+plan is now run. The family in the former opening was replaced by the
+investigator's request.
+
 ### Ethics Beyond Compliance
 
 *Sources.* The author's lecture notes and supporting materials for

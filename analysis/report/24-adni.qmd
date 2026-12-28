@@ -1,17 +1,18 @@
 # Case Study: ADNI MCI Prediction {#sec-adni}
 
-A neurologist tells a 74-year-old woman and her daughter that the
-memory testing shows mild cognitive impairment ([**MCI**](F-glossary.qmd#gloss-mci)). The daughter
-asks what every family asks: will it become Alzheimer's disease,
-and how soon? An honest answer is a probability. The probability
-comes from a model fitted to a cohort like the Alzheimer's Disease
-Neuroimaging Initiative (ADNI). Suppose that model counted the
-participants who left the study early as people who never
-progressed. Then the number the family hears is too low, and
-nothing in the code or its output says so. This chapter builds the
-compendium for such a model end to end. Each quiet decision is
-written down, pre-specified, and checkable by a reviewer who
-cannot see the data.
+Dr. N, a neurologist, wants a number to give to families. Dr. N's
+patients have mild cognitive impairment
+([**MCI**](F-glossary.qmd#gloss-mci)), and every family asks whether it
+will become Alzheimer's disease. A trainee has already worked one out
+from the Alzheimer's Disease Neuroimaging Initiative (ADNI). They
+divided the number of participants with dementia at three years by
+everyone who enrolled with MCI. That number is too low. It counts
+people who left the study early as people who never progressed, and
+nothing in the calculation says so. This chapter works the whole
+project, from Dr. N's email to the closing meeting. The files are
+harder than the penguins file, and the real ones may be used only under
+an agreement. It is the worked version of the project you have been
+building since the start of Part II.
 
 ::: {.bookepigraph}
 ```{=latex}
@@ -37,55 +38,60 @@ source('_pipeline.R')
 #| echo: false
 #| fig-width: 6.5
 #| fig-height: 2
-#| fig-cap: "Where this chapter sits: the case study runs every stage
-#|   on restricted data. The Analyze stage is highlighted because its
-#|   decisions (who is in the cohort, how the model is validated) are
-#|   the ones a reader cannot check without the code."
-#| fig-alt: !expr pipeline_alt('analyze')
-pipeline_diagram('analyze')
+#| fig-cap: "Where this chapter sits: the case study passes through all
+#|   six stages, this time with restricted data and a tagged plan."
+#| fig-alt: "Diagram of the analysis pipeline: six stages in order
+#|   (Engage, Import, Process, Analyze, Report, Present) above two bands
+#|   that run under every stage (Version control and Environment).
+#|   All six stages are highlighted for this chapter."
+pipeline_diagram(c('engage', 'import', 'process', 'analyze', 'report',
+                   'present'))
 ```
 
 ::: {.callout-note title='In this chapter'}
-**Reading time.** About 40 minutes.
+**Reading time.** About 60 minutes.
 
-**You'll need.** @sec-analysis-plan for the statistical analysis
-plan, @sec-missing for complete-case reasoning, @sec-deident for
-data-use agreements, @sec-zzcollab for the compendium, and
-@sec-graphics for trajectory plots. The code uses:
+**You'll need.** The earlier chapters of Part II, above all
+@sec-deident for data-use agreements, @sec-joins for the row counts,
+@sec-missing for complete-case reasoning, and @sec-analysis-plan for
+the statistical analysis plan. The code uses:
 
 ```r
+library(readr)
 library(dplyr)
 library(ggplot2)
 library(gtsummary)
+library(survival)
 library(glmnet)
-library(survival)   # exercise 1
-library(gt)         # exercise 2
-library(png)        # exercise 3
+library(gt)       # exercise 2
+library(png)      # exercise 3
 ```
 
 **You'll be able to.**
 
-- Derive an analytic cohort from longitudinal visits so that
-  participants with an unobserved outcome are excluded or censored,
-  never counted as non-converters, and report the count removed at
-  each step.
-- Pre-specify a prediction analysis (predictors, model,
-  participant-level validation, discrimination, and calibration)
-  and map it to the TRIPOD+AI reporting items.
-- Run the whole pipeline against a synthetic stand-in, so that a
-  reviewer without data access can verify the code.
-- Structure a compendium whose code is public while its data stay
-  under the data-use agreement.
+- Turn a request for a calculator into questions that the data and the
+  agreement allow.
+- Join raw files with different keys, and predict every row count.
+- Derive a cohort in which people who left early are never counted as
+  non-converters.
+- Plan a prediction analysis before the outcome is seen, and map it to
+  the TRIPOD+AI reporting items.
+- Make the code public while the data stay under the agreement.
 
 **Outline.**
 
-- [The question and the data](#sec-adni-question)
+- [The project at a glance](#sec-adni-arc)
+- [Engage: the request and the meeting](#sec-adni-question)
 - [Working under a data-use agreement](#sec-adni-dua)
-- [Building the analytic cohort](#sec-adni-cohort)
-- [Describing the cohort](#sec-adni-describe)
-- [The pre-specified analysis plan](#sec-adni-sap)
-- [Modeling on the synthetic cohort](#sec-adni-model)
-- [Reporting and deposit](#sec-adni-report)
+- [Import: the raw files](#sec-adni-import)
+- [Process: one row per participant](#sec-adni-process)
+- [Plan first: the analysis plan](#sec-adni-sap)
+- [Analyze: the cohort and the overall risk](#sec-adni-cohort)
+- [Analyze: describe the cohort](#sec-adni-describe)
+- [Analyze: the prediction model](#sec-adni-model)
+- [Report: the memo, the report, and the deposit](#sec-adni-report)
+- [Present: the closing meeting](#sec-adni-present)
+- [A short discussion of ethics](#sec-adni-ethics)
 :::
 
 ::: {.callout-note collapse='true' title='Skip ahead?'}
@@ -100,11 +106,127 @@ answers are in @sec-quiz-answers-24.
    what preprocessing step is most commonly overlooked?
 :::
 
-## The question and the data {#sec-adni-question}
+## The project at a glance {#sec-adni-arc}
+
+@tbl-adni-arc lists the steps. The activities are the ones from the
+penguins project. The plan is new, and it comes before any file that
+shows the outcome is opened.
+
+| Activity | What you do here | Chapter | Done when |
+|:--|:-----|:---|:-----|
+| Engage | Question the request; settle who may hold the data | @sec-deident | Dr. N agrees to the two questions as written |
+| Import | Read four files and check each key | @sec-acquisition, @sec-joins | Every check is in code, and the sealed folder is unopened |
+| Process | Join the files into one row per participant | @sec-joins, @sec-missing | Every row count was predicted before the join |
+| Plan | Write the analysis plan and tag it | @sec-analysis-plan | The tag is dated before the first commit that reads the sealed files |
+| Analyze | Cohort, overall risk, and prediction model | @sec-testing | A test fails when early leavers are counted as non-converters |
+| Report | Report, memo, and code that others can run | @sec-communicating, @sec-zzcollab | A person without the data can run every script |
+| Present | A ten-minute talk, then questions | @sec-presenting | Dr. N can say why the first number was too low |
+
+: The ADNI project, with the chapter that teaches each step.
+{#tbl-adni-arc}
+
+## Engage: the request and the meeting {#sec-adni-question}
+
+### The request
+
+Dr. N is fictional, and in a course the instructor plays the part. ADNI
+is a real study. Nothing Dr. N says should be attributed to its
+investigators.
+
+{{< include _adni-request.md >}}
+
+Read the request for red flags before you open a file, as
+@sec-team-science-intake advises.
+
+| Phrase | Red flag | Question to ask |
+|:---|:-----|:-----|
+| 'by everyone who enrolled' | People who left early are counted as people who did not progress | What happened to those who left before three years? |
+| 'use every visit' | Later visits hold information that a clinic would not have | What will you know about a patient on the day you use this? |
+| 'at least 0.90' | The result is fixed before the analysis | What would you do with a lower number? |
+| 'on our clinic website' | A model would be used on patients who were never studied | How do your patients differ from ADNI volunteers? |
+| 'share them with anyone' | The files are covered by an agreement | Who is named on the data-use agreement? |
+
+: Red flags in Dr. N's request. {#tbl-adni-flags}
+
+### The meeting
+
+These are the questions that change the project, with Dr. N's answers.
+
+| You ask | Dr. N answers |
+|:----|:------|
+| Who is named on the agreement? | 'Only me. I had not thought about that.' |
+| What happened to those who left early? | 'I am not sure. I think they were left in the total.' |
+| What will you know about a patient that day? | 'What we collect at a first visit: age, education, the memory tests, and sometimes the APOE test.' |
+| What would you do with a lower AUC? | 'I would still want to know the overall risk. That is what most families ask about.' |
+| How do your patients differ? | 'They are older, and many have other illnesses. ADNI volunteers were healthy enough to come back every year.' |
+| What happens after you say the number? | 'Some families plan. Some ask about trials. I would see the high-risk patients sooner.' |
+
+: The exchange that changes the project. {#tbl-adni-meeting}
+
+The first answer stops the work until it is settled. You are not
+covered by the agreement, so you should not hold the files. Delete the
+attachment and tell Dr. N that you have done so. Neither you nor Dr. N
+can waive the agreement.
+
+There is a way to continue. Dr. N's data manager can prepare simulated
+files with the same names, columns, and codes. You write and check the
+analysis on those. Dr. N then runs the same scripts on the real files.
+The other route is to apply to ADNI yourself, which takes longer.
+
+The fourth answer changes the main question. Dr. N asked for a
+calculator, but most families need the overall risk. That estimate
+needs no model and no website.
+
+### Saying no with an alternative
+
+> I have deleted the files, because the agreement names only you. If
+> your data manager can send simulated files with the same layout, I
+> can write the whole analysis and you can run it on the real ones. I
+> suggest two questions. The first is the overall three-year risk,
+> counted so that people who left early are handled correctly. The
+> second is how well a first visit separates those at higher risk. I
+> would not put a calculator online, because nothing here tests it on
+> patients like yours. Shall I write that up?
+
+### The intake document
+
+> **Project.** Risk of dementia within three years among people with
+> mild cognitive impairment.
+>
+> **Investigator.** Dr. N, Neurology.
+>
+> **Questions.** (1) Among ADNI participants who enrolled with MCI, what
+> is the risk of a dementia diagnosis within three years? (2) How well
+> do measures taken at enrollment separate those who are diagnosed from
+> those who are not?
+>
+> **Data.** Six simulated CSV files with the layout of an ADNI extract.
+> The real files stay with Dr. N, the only person named on the data-use
+> agreement.
+>
+> **Analysis.** A Kaplan-Meier estimate for the first question. A
+> penalized logistic regression on eight baseline measures for the
+> second, tested on participants who were held out. A full analysis plan
+> is tagged before the diagnosis file is opened.
+>
+> **Deadline.** Five weeks.
+>
+> **Deliverables.** Scripts that Dr. N can run on the real files, a short
+> report, a one-page memo, and a ten-minute talk.
+>
+> **Authorship.** To be agreed before any paper is drafted.
+>
+> **Boundaries.** No calculator for patients. No predictor measured after
+> enrollment. No target for the AUC. No number from simulated files is
+> reported as a finding about Alzheimer's disease.
+>
+> **Red flags noted.** (1) Early leavers were counted as not having
+> progressed. (2) The files were shared outside the agreement. (3) ADNI
+> volunteers differ from clinic patients.
 
 ### The research question
 
-The case study predicts conversion from MCI to Alzheimer's disease
+The second question predicts conversion from MCI to Alzheimer's disease
 (AD) dementia within three years, from baseline sociodemographic,
 clinical, and neuropsychological measures. Solving the prediction
 problem would be a book-length exercise. The aim here is to
@@ -159,7 +281,7 @@ tests.
 | `DX` | Diagnosis at the visit | CN (cognitively normal), MCI, Dementia |
 | `DX_bl` | Baseline diagnosis | CN, SMC (subjective memory complaint), EMCI, LMCI, AD |
 | `AGE`, `PTGENDER`, `PTEDUCAT` | Age, sex, years of education | Demographics |
-| `APOE4` | Number of APOE $\varepsilon$4 alleles | 0, 1, 2 |
+| `APOE4` | Number of APOE $\varepsilon 4$ alleles | 0, 1, 2 |
 | `ADAS13` | 13-item Alzheimer's Disease Assessment Scale, cognitive subscale: memory, language, praxis | 0 to 85, higher worse |
 | `RAVLT.immediate` | Rey Auditory Verbal Learning Test, immediate recall: list learning | Higher better |
 | `MMSE` | Mini-Mental State Examination: a cognitive screen | 0 to 30, higher better |
@@ -167,7 +289,7 @@ tests.
 
 : Key ADNIMERGE variables for this case study. {#tbl-adni-vars}
 
-APOE $\varepsilon$4 (apolipoprotein E, allele 4) is the most
+APOE $\varepsilon 4$ (apolipoprotein E, allele 4) is the most
 established genetic risk factor for late-onset AD. Relative to
 non-carriers, one copy raises risk roughly three-fold and two
 copies roughly eight- to twelve-fold in the large case-control
@@ -242,7 +364,9 @@ make r                   # enter R inside the container
 inside the container, record them with `make snapshot`, and
 rebuild the image with `make docker-build`.
 
-`ADNIMERGE` is not on CRAN (the Comprehensive R Archive Network)
+You need no ADNI package to work on the simulated files. If you hold
+your own approval, the merged data come in the `ADNIMERGE` package.
+It is not on CRAN (the Comprehensive R Archive Network)
 or public GitHub. It is distributed as a source tarball through the
 LONI (Laboratory of Neuro Imaging) Image and Data Archive to
 investigators whose data-use application has been approved.[^adnimerge2]
@@ -272,30 +396,37 @@ the data, into the image. Point
 the `RENV_PATHS_CELLAR` environment variable at a folder outside
 the project instead, so that the tarball never sits in the tree.
 
-Under `analysis/`, the compendium grows:
+Under `analysis/`, the compendium grows. The raw folder holds the
+simulated files on your machine and the real ones on Dr. N's:
 
 ```
 analysis/
 ├── data/
-│   ├── raw/adnimerge_20260301.rds      # frozen copy, gitignored
-│   └── derived/
+│   ├── raw_data/                       # gitignored
+│   │   ├── participants.csv, apoe.csv
+│   │   ├── baseline_scores.csv, visits.csv
+│   │   └── sealed/                     # opened after the plan is tagged
+│   │       ├── diagnosis.csv
+│   │       └── followup_scores.csv
+│   └── derived_data/
+│       ├── baseline.rds                # one row per RID
 │       ├── analytic_cohort.rds         # one row per RID
 │       ├── adnimerge_clean.rds         # visits of the cohort
 │       └── predictions.rds             # held-out predictions
 ├── paper/paper.qmd
 └── scripts/
     ├── 00-simulate.R                   # the synthetic stand-in
-    ├── 01-build-cohort.R
-    ├── 02-table1.R
-    ├── 03-trajectories.R
-    └── 04-model.R
+    ├── 01-prepare.R
+    ├── 02-build-cohort.R
+    ├── 03-table1.R
+    ├── 04-trajectories.R
+    └── 05-model.R
 ```
 
-`data/raw/adnimerge_20260301.rds` is a frozen snapshot of the data
-on the date of analysis. The analysis therefore reruns against the
-same data even after `ADNIMERGE` updates. The file is gitignored.
-The README documents how a collaborator with DUA access recreates
-it.
+The raw folder is a frozen copy of the extract on the date of analysis.
+The analysis therefore reruns against the same data even after ADNI
+updates its files. The folder is gitignored. The README documents how a
+collaborator with DUA access recreates it.
 
 ::: {.callout-warning title='Pitfall'}
 **Participant-level rows leave the enclave without an error.** A
@@ -316,7 +447,8 @@ The real analysis cannot execute in this book, and a reviewer
 without a DUA cannot run it either. Both problems have the same
 answer. A generator produces data with the schema of `ADNIMERGE`,
 so that every script runs end to end without any ADNI file
-present. The generator below writes long-format visits for the
+present. In this project it is what Dr. N's data manager would send.
+The generator below writes long-format visits for the
 five baseline diagnoses. Among the MCI participants, conversion to
 dementia depends on APOE4 dose, LMCI status, and baseline ADAS13.
 By default, dropout does not depend on anything. Only `ADAS13`
@@ -392,8 +524,8 @@ simulate_adnimerge <- function(n = 1500, seed = 41, dropout_rate = 0.12,
            if (keep_truth) 't_convert')
 }
 
-adnimerge <- simulate_adnimerge()
-glimpse(adnimerge)
+simulated <- simulate_adnimerge()
+glimpse(simulated)
 ```
 
 ::: {.callout-tip title='Verification'}
@@ -404,14 +536,14 @@ That claim is made by checking it:
 ```{r}
 #| label: adni-simulate-verify
 stopifnot(
-  !anyDuplicated(adnimerge[c('RID', 'VISCODE')]),
-  all(adnimerge$DX_bl %in% c('CN', 'SMC', 'EMCI', 'LMCI', 'AD')),
-  all(adnimerge$DX %in% c('CN', 'MCI', 'Dementia', NA)),
-  all(adnimerge$APOE4 %in% 0:2),
-  all(adnimerge$MMSE >= 0 & adnimerge$MMSE <= 30),
-  all(adnimerge$ADAS13 >= 0 & adnimerge$ADAS13 <= 85),
-  inherits(adnimerge$EXAMDATE, 'Date'),
-  all(table(adnimerge$RID[adnimerge$VISCODE == 'bl']) == 1)
+  !anyDuplicated(simulated[c('RID', 'VISCODE')]),
+  all(simulated$DX_bl %in% c('CN', 'SMC', 'EMCI', 'LMCI', 'AD')),
+  all(simulated$DX %in% c('CN', 'MCI', 'Dementia', NA)),
+  all(simulated$APOE4 %in% 0:2),
+  all(simulated$MMSE >= 0 & simulated$MMSE <= 30),
+  all(simulated$ADAS13 >= 0 & simulated$ADAS13 <= 85),
+  inherits(simulated$EXAMDATE, 'Date'),
+  all(table(simulated$RID[simulated$VISCODE == 'bl']) == 1)
 )
 ```
 
@@ -423,7 +555,7 @@ mistaken for a model of the disease. Second, build in the
 associations the analysis claims to find. A pure-noise generator
 runs the pipeline without exercising it. Third, never present
 synthetic output as a result. Every number computed from
-`adnimerge` in this chapter recovers parameters written into the
+the simulated data in this chapter recovers parameters written into the
 generator. It checks the code and says nothing about Alzheimer's
 disease.
 :::
@@ -441,19 +573,429 @@ reviewer who needs the real data applies to ADNI and runs the same
 code.
 :::
 
-## Building the analytic cohort {#sec-adni-cohort}
+## Import: the raw files {#sec-adni-import}
 
-In the project, the analysis plan of @sec-adni-sap is written and
-tagged before this script first runs. The chapter presents the
-plan after the cohort, Table 1, and the trajectories only for
-exposition, because its terms are easier to read once the cohort
-exists. A reviewer checks the order of commits, not the order of
-sections, and your project's commits should show the plan first.
+### Four files to open, two to leave closed
+
+@tbl-adni-files lists what the data manager sends. In the book's
+repository the files are in `analysis/data/raw_data/adni_simulated/`,
+with a codebook. A course can hand them out as they are.
+
+| File | One row for each | Key |
+|:------|:-----|:---|
+| `participants.csv` | Participant | `RID`, and also `PTID` |
+| `apoe.csv` | Participant | `PTID` |
+| `baseline_scores.csv` | Participant and visit, screening or baseline | `RID`, `VISCODE` |
+| `visits.csv` | Participant and visit | `RID`, `VISCODE` |
+| `sealed/diagnosis.csv` | Participant and visit | `RID`, `VISCODE` |
+| `sealed/followup_scores.csv` | Participant and visit after baseline | `RID`, `VISCODE` |
+
+: The files in the extract. {#tbl-adni-files}
+
+```{r}
+#| label: adni-import
+#| message: false
+library(readr)
+
+adni_dir <- file.path('..', 'data', 'raw_data', 'adni_simulated')
+
+participants <- read_csv(
+  file.path(adni_dir, 'participants.csv'),
+  col_types = cols(RID = 'i', PTID = 'c', DX_bl = 'c', AGE = 'd',
+                   PTGENDER = 'i', PTEDUCAT = 'i')
+)
+apoe <- read_csv(
+  file.path(adni_dir, 'apoe.csv'),
+  col_types = cols(PTID = 'c', GENOTYPE = 'c')
+)
+scores <- read_csv(
+  file.path(adni_dir, 'baseline_scores.csv'),
+  col_types = cols(RID = 'i', VISCODE = 'c', EXAMDATE = 'D',
+                   ADAS13 = 'd', RAVLT.immediate = 'i', MMSE = 'i',
+                   LDELTOTAL = 'i')
+)
+visits <- read_csv(
+  file.path(adni_dir, 'visits.csv'),
+  col_types = cols(RID = 'i', VISCODE = 'c', EXAMDATE = 'D')
+)
+```
+
+### Checking each key
+
+Three of the files pass the checks that a join will rely on.
+
+```{r}
+#| label: adni-import-checks
+stopifnot(
+  !anyDuplicated(participants$RID),
+  !anyDuplicated(participants$PTID),
+  setequal(apoe$PTID, participants$PTID),
+  !anyDuplicated(apoe$PTID),
+  setequal(visits$RID, participants$RID),
+  !anyDuplicated(visits[c('RID', 'VISCODE')]),
+  all(participants$PTGENDER %in% 1:2)
+)
+```
+
+The scores file does not pass. The counts below show three things that
+the investigator did not mention.
+
+```{r}
+#| label: adni-scores-checks
+c(rows_entered_twice = sum(duplicated(scores)),
+  people_not_enrolled = n_distinct(
+    setdiff(scores$RID, participants$RID)))
+
+scores |>
+  distinct() |>
+  summarize(people = n(), with_adas13 = sum(!is.na(ADAS13)),
+            with_mmse = sum(!is.na(MMSE)),
+            minus_1 = sum(LDELTOTAL == -1, na.rm = TRUE),
+            .by = VISCODE)
+```
+
+```{r}
+#| label: adni-scores-guard
+#| include: false
+# 'Some rows were entered twice', 'Some people were screened and never
+# enrolled', 'MMSE and LDELTOTAL were recorded only at screening, and
+# ADAS13 and RAVLT.immediate only at baseline'.
+local({
+  s <- distinct(scores)
+  sc <- s$VISCODE == 'sc'
+  stopifnot(
+    sum(duplicated(scores)) > 0,
+    length(setdiff(scores$RID, participants$RID)) > 0,
+    setequal(s$VISCODE, c('sc', 'bl')),
+    all(is.na(s$ADAS13[sc])), all(is.na(s$RAVLT.immediate[sc])),
+    all(is.na(s$MMSE[!sc])), all(is.na(s$LDELTOTAL[!sc])),
+    !anyNA(s$MMSE[sc]), !anyNA(s$ADAS13[!sc])
+  )
+})
+```
+
+- Some rows were entered twice. They are exact copies, so `distinct()`
+  removes them.
+- Some people were screened and never enrolled. They have scores and no
+  row in `participants`.
+- `MMSE` and `LDELTOTAL` were recorded only at screening (`sc`), and
+  `ADAS13` and `RAVLT.immediate` only at baseline (`bl`).
+
+A fourth feature is in the codebook. A score of `-1` means that the test
+was scheduled and not obtained. Left as a number, it would enter a mean
+as a very low score.
+
+::: {.callout-warning title='Pitfall'}
+**Keeping only the baseline visit loses two predictors without an
+error.** Filtering the scores file to `VISCODE == 'bl'` looks correct and
+returns one row for each participant. `MMSE` and `LDELTOTAL` are then
+missing for everyone. A model that drops incomplete rows would drop all
+of them. An analyst in a hurry might remove the two empty columns
+instead, and the plan's predictors would change without a record.
+:::
+
+## Process: one row per participant {#sec-adni-process}
+
+### Predicting the row counts
+
+@sec-joins recommends writing down the row count before each join.
+Every join here starts from `participants` and should keep its
+`r format(nrow(participants), big.mark = ',')` rows.
+
+| Columns added | Key | Relationship | What could go wrong |
+|:-----|:---|:---|:------|
+| `GENOTYPE` | `PTID` | One to one | Joining on `RID`, which `apoe.csv` does not have |
+| `ADAS13`, `RAVLT.immediate` | `RID`, from the `bl` rows | One to one | Rows entered twice would add rows |
+| `MMSE`, `LDELTOTAL` | `RID`, from the `sc` rows | One to one | A join that starts from the scores would keep people never enrolled |
+
+: The joins that build the baseline dataset. {#tbl-adni-joins}
+
+```{r}
+#| label: adni-process
+predictors <- c('AGE', 'PTGENDER', 'PTEDUCAT', 'APOE4',
+                'ADAS13', 'RAVLT.immediate', 'MMSE',
+                'LDELTOTAL')
+scores_once <- distinct(scores)
+
+scores_at <- function(visit, columns) {
+  scores_once |>
+    filter(VISCODE == visit) |>
+    select(RID, all_of(columns))
+}
+
+baseline <- participants |>
+  left_join(apoe, by = 'PTID',
+            relationship = 'one-to-one') |>
+  left_join(scores_at('bl', c('ADAS13', 'RAVLT.immediate')),
+            by = 'RID', relationship = 'one-to-one') |>
+  left_join(scores_at('sc', c('MMSE', 'LDELTOTAL')),
+            by = 'RID', relationship = 'one-to-one') |>
+  mutate(
+    PTGENDER = c('Male', 'Female')[PTGENDER],
+    # the number of 4s in a genotype such as '3/4'
+    APOE4 = nchar(gsub('[^4]', '', GENOTYPE)),
+    LDELTOTAL = na_if(LDELTOTAL, -1L)
+  ) |>
+  select(RID, DX_bl, all_of(predictors))
+```
+
+::: {.callout-tip title='Verification'}
+The row count is unchanged, only `LDELTOTAL` has missing values, and no
+`-1` remains.
+
+```{r}
+#| label: adni-process-verify
+stopifnot(
+  nrow(baseline) == nrow(participants),
+  !anyDuplicated(baseline$RID),
+  !anyNA(baseline[setdiff(names(baseline), 'LDELTOTAL')]),
+  all(baseline$APOE4 %in% 0:2),
+  all(baseline$LDELTOTAL >= 0, na.rm = TRUE)
+)
+```
+:::
+
+### What the open files say about follow-up
+
+The plan has to say what happens to people who left early, so it helps
+to know how many there are. The visit dates answer that without any
+diagnosis.
+
+```{r}
+#| label: adni-followup
+baseline_mci <- filter(baseline, DX_bl %in% c('EMCI', 'LMCI'))
+last_visit <- visits |>
+  filter(RID %in% baseline_mci$RID) |>
+  summarize(days = as.numeric(max(EXAMDATE) - min(EXAMDATE)),
+            .by = RID)
+seen_to_3y <- last_visit$days >= 3 * 365.25 - 90
+c(enrolled_with_mci = nrow(baseline_mci),
+  no_visit_near_month_36 = sum(!seen_to_3y))
+```
+
+Of `r nrow(baseline_mci)` participants who enrolled with MCI,
+`r sum(!seen_to_3y)` have no visit near month 36. A visit counts as near
+if it falls no more than 90 days early. Some of these people may have
+been diagnosed with dementia before they left. The open files cannot
+say, and they should not.
+
+## Plan first: the analysis plan {#sec-adni-sap}
+
+### What is locked
+
+ADNI is large and well studied, so an unprincipled analyst can
+find any signal they want in it. The SAP is written before the
+analytic cohort is opened (@sec-analysis-plan). It locks the
+predictor set, the model class, the validation strategy, and the
+metrics. Anything not pre-specified is exploratory. For ADNI, the
+SAP template of @sec-analysis-plan-template has sections for
+background and rationale; research questions; cohort definition;
+exposure, outcome, and covariate definitions; the primary
+analysis; secondary analyses; missing-data handling; and
+sensitivity analyses. @tbl-adni-prespecified separates what is
+locked from what is exploratory.
+
+| Element | Pre-specified (locked before data access) | Exploratory (documented, not pre-specified) |
+|---|---|---|
+| Overall risk | Kaplan-Meier estimate at three years, with a 95% confidence interval, from everyone who enrolled with MCI | The same estimate by EMCI and LMCI |
+| Predictors | The eight baseline predictors in the cohort script, `AGE` through `LDELTOTAL`; no additions during model selection | Variable-importance plot from the fitted model |
+| Model | Penalized logistic regression with elastic net, tuning $\alpha \in \{0, 0.5, 1\}$ and a grid of $\lambda$ | Other model classes, reported as such |
+| Validation | 10-fold cross-validation at the participant level; outer 80/20 holdout for final performance | Repeated or nested resampling |
+| Metrics | AUC with bootstrap 95% confidence interval (CI; 1,000 resamples); calibration plot with calibration slope and intercept, as TRIPOD+AI expects | Decision-curve analysis |
+| Threshold | The threshold that maximizes the Youden index (sensitivity plus specificity minus 1) on the training data, held fixed for evaluation; sensitivity, specificity, PPV, and NPV at that threshold | Alternative thresholds |
+| Subgroups | None | Performance by EMCI and LMCI |
+| Missing data | Complete case for predictors, with counts; for the prediction model, participants without an observed three-year outcome excluded (@sec-adni-cohort), with a Cox model on all participants as the sensitivity analysis | Multiple imputation as a sensitivity analysis |
+
+: Pre-specified versus exploratory elements of the ADNI SAP. PPV
+and NPV are the positive and negative predictive values.
+{#tbl-adni-prespecified}
+
+The primary finding is valid because it was not selected after
+looking at the data. Tag the SAP commit before the cohort is built
+(@sec-analysis-plan-tagging), so that the order is provable.
+
+For the prediction model, exclusion has a cost that the validation
+cannot reveal. The excluded cohort overstates the
+three-year risk (exercise 1), and a model fitted to it inherits
+that level, so its predicted risks run high for the enrolled
+population. The held-out test set is drawn from the same excluded
+cohort, so the calibration plot and slope of @sec-adni-model
+cannot show the overstatement. The Cox model is the check, and a
+report that excludes early leavers should say so. For this reason the
+overall risk is never read from the model. It comes from the
+Kaplan-Meier estimate, which uses everyone who enrolled with MCI.
+@tbl-adni-terms explains these methods.
+
+```{r}
+#| label: adni-prompt-profile-guard
+#| include: false
+# The prompt below types an aggregate profile of the synthetic
+# baseline data: 'LDELTOTAL missing in 4%', 'other predictors
+# complete', and 'about a third ... no visit near month 36'.
+local({
+  other <- setdiff(predictors, "LDELTOTAL")
+  stopifnot(
+    abs(mean(is.na(baseline_mci$LDELTOTAL)) - 0.04) < 0.005,
+    !anyNA(baseline_mci[other]),
+    abs(mean(!seen_to_3y) - 1 / 3) < 0.02
+  )
+})
+```
+
+::: {.callout-important title='LLM prompt'}
+Draft the SAP's missing-data section with a model, sending only an
+aggregate profile.
+
+> **Context.** Prediction model for three-year MCI-to-AD
+> conversion; eight baseline predictors. Missingness profile
+> (aggregate counts only): `LDELTOTAL` missing in 4% of the
+> cohort, other predictors complete; about a third of participants
+> have no visit near month 36. No participant-level data are
+> attached.
+>
+> **Constraints.** Do not recommend an approach by the fraction
+> missing alone. Do not describe complete-case analysis as biased
+> under MAR as a rule.
+>
+> **Criteria.** For predictor missingness, state the condition
+> under which complete case gives unbiased coefficients and what
+> it costs in precision; specify multiple imputation with the
+> outcome in the imputation model as the sensitivity analysis.
+> Name at least one analysis of sensitivity to data missing not at
+> random (MNAR). Handle dropout separately from predictor
+> missingness.
+
+*Failure mode.* Models recommend multiple imputation because '30%
+is a lot'. They call complete case biased whenever data are
+missing at random (MAR). Or they merge dropout (an outcome
+problem) with predictor missingness. *Check.* Compare the draft
+with @sec-missing-complete-case. Complete case is unbiased for the
+coefficients when missingness does not depend on the outcome given
+the covariates, whatever the fraction. Check the DUA before
+sending anything, and send aggregates, never rows
+(@sec-ai-governance).
+:::
+
+::: {.callout-note collapse='true' title='Check'}
+**Question.** After fitting the pre-specified model, you find that
+adding hippocampal volume raises the AUC by 0.04. Can it go in the
+primary analysis?
+
+**Answer.** No. It was not in the locked predictor set. A
+predictor added after seeing performance turns the primary
+analysis into a selected one. Report it as exploratory, labeled as
+such, with the pre-specified model as the primary result. If it
+matters, it is the primary hypothesis of the next study's SAP.
+:::
+
+### What may be opened before the tag
+
+A plan is only convincing if it was written without knowledge of the
+outcome. Some facts about the files are still needed to write it. The
+table separates the two.
+
+| Before the tag | After the tag |
+|:-----|:-----|
+| Baseline measures, and how many are missing | Any diagnosis after enrollment |
+| Visit dates, and how many participants were followed for three years | ADAS13 scores after enrollment |
+| The number who enrolled with MCI | The number who converted |
+
+: What the plan's author may see. {#tbl-adni-sealed}
+
+Follow-up ADAS13 scores are sealed as well as the diagnoses. The scores
+rise faster in people who progress, so a plot of them would show much of
+the outcome.
+
+Nothing prevents you from opening the sealed folder. It is a habit and
+not a lock. On the real project the order is easier to defend, because
+the data manager can hold the diagnosis file until the tag is pushed.
+
+::: {.callout-note collapse='true' title='Check'}
+**Question.** In the second week Dr. N writes, 'Could you open the
+diagnosis file and tell me how many converted? I need the number for a
+grant draft on Friday.' What do you reply?
+
+**Answer.** Decline to open the file, give the reason, and offer what
+you can. The plan is not yet tagged, and a count now would make it look
+as if the plan followed the result. You can send the number who
+enrolled with MCI and the number followed for three years today. If the
+plan can be finished by Wednesday, you can tag it, open the file on
+Thursday, and send an estimate with its interval. The count Dr. N asked
+for would also repeat the trainee's mistake, because it ignores the
+people who left.
+:::
+
+### Tag the plan, then open the files {#sec-adni-open}
+
+Commit the plan, tag it, and push the tag (display-only).
+@sec-analysis-plan-tagging explains why a pushed tag with an outside
+record of the date is stronger than a local one.
+
+```bash
+git add SAP/sap-v1.0.qmd
+git commit -m 'Add the analysis plan, version 1.0'
+git tag -a sap-v1.0-locked \
+  -m 'Plan locked before the sealed files were opened'
+git push origin main sap-v1.0-locked
+```
+
+Only now does a script read the sealed folder. The first join adds the
+diagnoses to the visits, and the second adds the follow-up scores. The
+third adds the baseline measures, so each participant's row is repeated
+at every visit. All three keep the number of rows in `visits`.
+
+```{r}
+#| label: adni-open
+diagnosis <- read_csv(
+  file.path(adni_dir, 'sealed', 'diagnosis.csv'),
+  col_types = cols(RID = 'i', VISCODE = 'c', DIAGNOSIS = 'i')
+)
+followup_scores <- read_csv(
+  file.path(adni_dir, 'sealed', 'followup_scores.csv'),
+  col_types = cols(RID = 'i', VISCODE = 'c', ADAS13 = 'd')
+)
+visit_key <- c('RID', 'VISCODE')
+
+adnimerge <- visits |>
+  left_join(diagnosis, by = visit_key,
+            relationship = 'one-to-one') |>
+  left_join(followup_scores, by = visit_key,
+            relationship = 'one-to-one') |>
+  left_join(rename(baseline, adas_bl = ADAS13), by = 'RID',
+            relationship = 'many-to-one') |>
+  mutate(
+    DX = c('CN', 'MCI', 'Dementia')[na_if(DIAGNOSIS, -1L)],
+    ADAS13 = ifelse(VISCODE == 'bl', adas_bl, ADAS13)
+  ) |>
+  select(RID, VISCODE, EXAMDATE, DX_bl, DX, all_of(predictors))
+
+stopifnot(nrow(adnimerge) == nrow(visits),
+          !anyDuplicated(adnimerge[visit_key]))
+```
+
+::: {.callout-tip title='Verification'}
+The simulated files were made by splitting the generator's table. If
+every join is right, joining them gives that table back exactly:
+
+```{r}
+#| label: adni-open-verify
+stopifnot(isTRUE(all.equal(
+  as.data.frame(adnimerge),
+  as.data.frame(simulated[names(adnimerge)])
+)))
+```
+
+A real extract offers no such check. There, compare your counts by visit
+and diagnosis with the merged table that ADNI distributes.
+:::
+
+## Analyze: the cohort and the overall risk {#sec-adni-cohort}
 
 ### From visits to one row per participant
 
-In the real project, `scripts/01-build-cohort.R` begins
-(display-only):
+The table `adnimerge` built above has the columns of the merged table
+that ADNI distributes in its R package. A collaborator who has the
+package can start from that table instead (display-only):
 
 ```r
 library(tidyverse)
@@ -461,15 +1003,12 @@ library(ADNIMERGE)
 raw <- adnimerge
 ```
 
-Everything after that line runs unchanged against the synthetic
-`adnimerge`. The cohort logic is wrapped in a function so that it
+The code below, in `scripts/02-build-cohort.R`, is meant to work on
+either. The real table has not been tried. The cohort logic is wrapped in a function so that it
 can be tested (exercise 5).
 
 ```{r}
 #| label: adni-build-cohort
-predictors <- c('AGE', 'PTGENDER', 'PTEDUCAT', 'APOE4', 'ADAS13',
-                'RAVLT.immediate', 'MMSE', 'LDELTOTAL')
-
 #' Derive the three-year conversion outcome for baseline MCI
 #'
 #' @param raw Visit-level data with the ADNIMERGE schema.
@@ -541,7 +1080,7 @@ saveRDS(analytic_cohort, file.path(derived, 'analytic_cohort.rds'))
 saveRDS(adnimerge_clean, file.path(derived, 'adnimerge_clean.rds'))
 ```
 
-In the project, `derived` is `analysis/data/derived`. The
+In the project, `derived` is `analysis/data/derived_data`. The
 non-obvious step is `outcome_observed`. A participant who converted
 within three years is a converter whether or not they stayed in
 the study afterward. A participant who has not converted counts as
@@ -573,9 +1112,9 @@ measures both). The alternative is a time-to-event analysis that
 censors early leavers at their last visit. That means a
 Kaplan-Meier estimate for the three-year risk, and a Cox or
 discrete-time model for prediction. Both are unbiased when dropout
-is unrelated to the risk of conversion. The SAP pre-specifies
-exclusion, the approach the code takes, as primary, and the
-censored time-to-event analysis as a sensitivity analysis. The
+is unrelated to the risk of conversion. The SAP uses the Kaplan-Meier
+estimate for the overall risk. For the prediction model it names
+exclusion as primary, with a Cox model as the sensitivity analysis. The
 excluded count goes in the follow-up box of
 @fig-adni-cohort.
 
@@ -608,8 +1147,8 @@ The second number is not the truth either: exclusion overstates
 the risk in turn. Exercise 1 compares both with the truth, and the
 Kaplan-Meier estimate there is closer to it than either. Every
 model fitted to the naive outcome inherits the understatement.
-The code runs, the table looks plausible, and the family in the
-opening hears a number that is too low.
+This is the trainee's calculation. It runs, the table looks plausible,
+and Dr. N's families would hear a number that is too low.
 :::
 
 ::: {.callout-important title='LLM prompt'}
@@ -720,10 +1259,69 @@ risk. The second is to *exclude* them, as the code does. The
 cohort then consists of participants who either converted within
 three years or were followed through the three-year visit. (A
 shorter threshold, such as 24 months, would readmit the problem.)
-The cost is the upward bias described above. This chapter's SAP
-names exclusion as primary and censoring as the sensitivity
-analysis.
+The cost is the upward bias described above. This chapter's SAP uses
+censoring for the overall risk. For the prediction model it names
+exclusion as primary and censoring as the sensitivity analysis.
 :::
+
+### The overall risk {#sec-adni-risk}
+
+The first question in the intake document needs no model. The
+Kaplan-Meier estimate uses everyone who enrolled with MCI. A
+participant who left early counts for as long as they were followed.
+
+```{r}
+#| label: adni-km
+#| message: false
+library(survival)
+
+event_times <- function(raw) {
+  raw |>
+    filter(DX_bl %in% c('EMCI', 'LMCI')) |>
+    arrange(RID, EXAMDATE) |>
+    group_by(RID) |>
+    mutate(days = as.numeric(EXAMDATE - first(EXAMDATE))) |>
+    summarize(
+      event = any(DX == 'Dementia', na.rm = TRUE),
+      time = if (event) min(days[DX %in% 'Dementia'])
+             else max(days[!is.na(DX)]),
+      .groups = 'drop'
+    )
+}
+
+km_risk <- function(raw, horizon_days = 3 * 365.25,
+                    tolerance_days = 90) {
+  km <- survfit(Surv(time, event) ~ 1, data = event_times(raw))
+  # read the curve after the latest month-36 visit, where
+  # build_cohort() closes its window
+  at_3y <- summary(km, times = horizon_days + tolerance_days)
+  c(risk = 1 - at_3y$surv, lower = 1 - at_3y$upper,
+    upper = 1 - at_3y$lower)
+}
+
+risk_3y <- km_risk(adnimerge)
+round(100 * risk_3y, 1)
+```
+
+```{r}
+#| label: adni-km-guard
+#| include: false
+# 'It lies between the two proportions in the Pitfall above'.
+stopifnot(100 * risk_3y[['risk']] > naive_pct,
+          100 * risk_3y[['risk']] < excluded_pct)
+km_pct <- \(x) format(round(100 * risk_3y[[x]], 1), nsmall = 1)
+# the instructor guide's typed counts and risks
+stopifnot(nrow(cohort) == 803, sum(!seen_to_3y) == 272,
+          n_unobserved == 241, naive_pct == 29, excluded_pct == 42,
+          identical(unname(round(100 * risk_3y)), c(39, 35, 43)))
+```
+
+In the simulated extract the estimate is `r km_pct('risk')`% (95% CI
+`r km_pct('lower')` to `r km_pct('upper')`). It lies between the two
+proportions in the Pitfall above. The estimate assumes that people who
+left had the same later risk as those who stayed. In a real memory study
+that is doubtful, because people may leave when their memory worsens.
+The report has to say so.
 
 ### Exercises
 
@@ -738,26 +1336,6 @@ analysis.
 ::: {.callout-note collapse='true' title='Solution'}
 ```{r}
 #| label: soln-24-1
-km_risk <- function(raw, horizon_days = 3 * 365.25,
-                    tolerance_days = 90) {
-  event_times <- raw |>
-    filter(DX_bl %in% c('EMCI', 'LMCI')) |>
-    arrange(RID, EXAMDATE) |>
-    group_by(RID) |>
-    mutate(days = as.numeric(EXAMDATE - first(EXAMDATE))) |>
-    summarize(
-      event = any(DX == 'Dementia', na.rm = TRUE),
-      time = if (event) min(days[DX %in% 'Dementia'])
-             else max(days[!is.na(DX)]),
-      .groups = 'drop'
-    )
-  km <- survival::survfit(survival::Surv(time, event) ~ 1,
-                          data = event_times)
-  # read the curve after the latest month-36 visit, as build_cohort()
-  # closes its window
-  1 - summary(km, times = horizon_days + tolerance_days)$surv
-}
-
 risk_estimates <- function(seed) {
   observed <- simulate_adnimerge(seed = seed, keep_truth = TRUE)
   t_convert_mci <- observed |>
@@ -769,11 +1347,12 @@ risk_estimates <- function(seed) {
     naive    = mean(sim_cohort$converted_by_3y),
     excluded = mean(sim_cohort$converted_by_3y[
       sim_cohort$outcome_observed]),
-    censored = km_risk(observed)
+    censored = km_risk(observed)[['risk']]
   )
 }
 
-risk <- rowMeans(sapply(1:20, risk_estimates))
+risk_by_cohort <- sapply(1:20, risk_estimates)
+risk <- rowMeans(risk_by_cohort)
 round(risk, 1)
 ```
 
@@ -791,10 +1370,13 @@ stopifnot(risk[['target']] - risk[['naive']] > 5,
           err[['excluded']] < err[['naive']],
           err[['censored']] < 0.5 * min(err[c('naive', 'excluded')]))
 risk_pct <- format(round(risk, 1), nsmall = 1)
+risk_mcse <- max(apply(risk_by_cohort, 1, sd)) / sqrt(ncol(risk_by_cohort))
 ```
 
 The first number is the target, the true three-year risk written
-into the generator, `r risk_pct[['target']]`%. Counting dropouts as
+into the generator, `r risk_pct[['target']]`%. Each number is an
+average over 20 cohorts, with a Monte Carlo standard error of at most
+`r format(round(risk_mcse, 1), nsmall = 1)` percentage points. Counting dropouts as
 non-converters gives `r risk_pct[['naive']]`%, far below it.
 Excluding them gives `r risk_pct[['excluded']]`%, above it.
 Early converters who left are kept and early non-converters who
@@ -808,14 +1390,15 @@ may not hold, rerun the comparison with `dropout_adas = 0.08` and
 plan a sensitivity analysis accordingly.
 :::
 
-## Describing the cohort {#sec-adni-describe}
+## Analyze: describe the cohort {#sec-adni-describe}
 
 ### Table 1
 
 `gtsummary` [@sjoberg2021gtsummary] builds the Table 1 from the
 analytic cohort. Two choices need stating. `APOE4` is stored as
 0, 1, 2. It is summarized as counts, not as a mean, so it is
-declared categorical. `ADAS13` is right-skewed in MCI cohorts, so
+declared categorical. `MMSE` takes few distinct values here, so
+`gtsummary` would list each one, and it is declared continuous. `ADAS13` is right-skewed in MCI cohorts, so
 continuous variables are summarized as median and quartiles. That
 is `gtsummary`'s default.
 
@@ -833,7 +1416,7 @@ analytic_cohort |>
   tbl_summary(
     by = converted_3y,
     include = c(AGE, PTGENDER, PTEDUCAT, APOE4, ADAS13, MMSE, DX_bl),
-    type = list(APOE4 ~ 'categorical')
+    type = list(APOE4 ~ 'categorical', MMSE ~ 'continuous')
   ) |>
   add_overall() |>
   as_kable()
@@ -966,6 +1549,7 @@ table_cog <- analytic_cohort |>
   tbl_summary(
     by = DX_bl,
     include = c(ADAS13, RAVLT.immediate, MMSE, LDELTOTAL),
+    type = MMSE ~ 'continuous',
     statistic = all_continuous() ~ '{mean} ({sd})'
   )
 as_kable(table_cog)
@@ -1045,111 +1629,7 @@ the choice visible, and stable if a future extract has only two
 observed values.
 :::
 
-## The pre-specified analysis plan {#sec-adni-sap}
-
-ADNI is large and well studied, so an unprincipled analyst can
-find any signal they want in it. The SAP is written before the
-analytic cohort is opened (@sec-analysis-plan). It locks the
-predictor set, the model class, the validation strategy, and the
-metrics. Anything not pre-specified is exploratory. For ADNI, the
-SAP template of @sec-analysis-plan-template has sections for
-background and rationale; research questions; cohort definition;
-exposure, outcome, and covariate definitions; the primary
-analysis; secondary analyses; missing-data handling; and
-sensitivity analyses. @tbl-adni-prespecified separates what is
-locked from what is exploratory.
-
-| Element | Pre-specified (locked before data access) | Exploratory (documented, not pre-specified) |
-|---|---|---|
-| Predictors | The eight baseline predictors in the cohort script, `AGE` through `LDELTOTAL`; no additions during model selection | Variable-importance plot from the fitted model |
-| Model | Penalized logistic regression with elastic net, tuning $\alpha \in \{0, 0.5, 1\}$ and a grid of $\lambda$ | Other model classes, reported as such |
-| Validation | 10-fold cross-validation at the participant level; outer 80/20 holdout for final performance | Repeated or nested resampling |
-| Metrics | AUC with bootstrap 95% confidence interval (CI; 1,000 resamples); calibration plot with calibration slope and intercept, as TRIPOD+AI expects | Decision-curve analysis |
-| Threshold | The threshold that maximizes the Youden index (sensitivity plus specificity minus 1) on the training data, held fixed for evaluation; sensitivity, specificity, PPV, and NPV at that threshold | Alternative thresholds |
-| Subgroups | None | Performance by EMCI and LMCI |
-| Missing data | Complete case for predictors, with counts; participants without an observed three-year outcome excluded (@sec-adni-cohort), with a censored time-to-event analysis as the sensitivity analysis | Multiple imputation as a sensitivity analysis |
-
-: Pre-specified versus exploratory elements of the ADNI SAP. PPV
-and NPV are the positive and negative predictive values.
-{#tbl-adni-prespecified}
-
-The primary finding is valid because it was not selected after
-looking at the data. Tag the SAP commit before the cohort is built
-(@sec-analysis-plan-tagging), so that the order is provable.
-
-Exclusion as the primary dropout method has a cost that the
-validation cannot reveal. The excluded cohort overstates the
-three-year risk (exercise 1), and a model fitted to it inherits
-that level, so its predicted risks run high for the enrolled
-population. The held-out test set is drawn from the same excluded
-cohort, so the calibration plot and slope of @sec-adni-model
-cannot show the overstatement. The censored time-to-event
-analysis is the check, and a report that keeps exclusion as
-primary should say so.
-
-```{r}
-#| label: adni-prompt-profile-guard
-#| include: false
-# The prompt below types an aggregate profile of the synthetic
-# cohort: 'LDELTOTAL missing in 4%', 'other predictors complete',
-# and 'dropout before three years in about 30% of participants'.
-local({
-  other <- setdiff(predictors, "LDELTOTAL")
-  stopifnot(
-    abs(mean(is.na(cohort$LDELTOTAL)) - 0.04) < 0.005,
-    !anyNA(cohort[other]),
-    abs(mean(!cohort$outcome_observed) - 0.30) < 0.025
-  )
-})
-```
-
-::: {.callout-important title='LLM prompt'}
-Draft the SAP's missing-data section with a model, sending only an
-aggregate profile.
-
-> **Context.** Prediction model for three-year MCI-to-AD
-> conversion; eight baseline predictors. Missingness profile
-> (aggregate counts only): `LDELTOTAL` missing in 4% of the
-> cohort, other predictors complete; dropout before three years in
-> about 30% of participants. No participant-level data are
-> attached.
->
-> **Constraints.** Do not recommend an approach by the fraction
-> missing alone. Do not describe complete-case analysis as biased
-> under MAR as a rule.
->
-> **Criteria.** For predictor missingness, state the condition
-> under which complete case gives unbiased coefficients and what
-> it costs in precision; specify multiple imputation with the
-> outcome in the imputation model as the sensitivity analysis.
-> Name at least one analysis of sensitivity to data missing not at
-> random (MNAR). Handle dropout separately from predictor
-> missingness.
-
-*Failure mode.* Models recommend multiple imputation because '30%
-is a lot'. They call complete case biased whenever data are
-missing at random (MAR). Or they merge dropout (an outcome
-problem) with predictor missingness. *Check.* Compare the draft
-with @sec-missing-complete-case. Complete case is unbiased for the
-coefficients when missingness does not depend on the outcome given
-the covariates, whatever the fraction. Check the DUA before
-sending anything, and send aggregates, never rows
-(@sec-ai-governance).
-:::
-
-::: {.callout-note collapse='true' title='Check'}
-**Question.** After fitting the pre-specified model, you find that
-adding hippocampal volume raises the AUC by 0.04. Can it go in the
-primary analysis?
-
-**Answer.** No. It was not in the locked predictor set. A
-predictor added after seeing performance turns the primary
-analysis into a selected one. Report it as exploratory, labeled as
-such, with the pre-specified model as the primary result. If it
-matters, it is the primary hypothesis of the next study's SAP.
-:::
-
-## Modeling on the synthetic cohort {#sec-adni-model}
+## Analyze: the prediction model {#sec-adni-model}
 
 ### Participant-level validation
 
@@ -1166,7 +1646,7 @@ the class balance across folds, but it does not group.
 
 The code below runs the pre-specified analysis with `glmnet`
 directly, assigning folds explicitly so that their level is visible.
-In the project it is `scripts/04-model.R`.
+In the project it is `scripts/05-model.R`.
 
 ```{r}
 #| label: adni-model
@@ -1222,7 +1702,7 @@ local({
   p_enrolled <- as.numeric(predict(best, design(enrolled),
                                    s = 'lambda.min', type = 'response'))
   stopifnot(risk[['excluded']] > risk[['target']],
-            mean(p_enrolled) > km_risk(adnimerge),
+            mean(p_enrolled) > risk_3y[['risk']],
             abs(mean(p_test) - mean(test$converted_3y)) < 0.05)
 })
 ```
@@ -1350,6 +1830,58 @@ on the code. They are not evidence about Alzheimer's disease, and
 must never be reported as such.
 :::
 
+### The sensitivity analysis {#sec-adni-cox}
+
+The plan names a Cox model on everyone who enrolled with MCI and has
+complete predictors. It shows whether leaving out the early leavers
+changed the predicted risks or the order of the participants.
+
+```{r}
+#| label: adni-cox
+enrolled <- cohort |>
+  filter(if_all(all_of(predictors), \(x) !is.na(x))) |>
+  left_join(event_times(adnimerge), by = 'RID',
+            relationship = 'one-to-one')
+
+cox <- coxph(reformulate(predictors, 'Surv(time, event)'),
+             data = enrolled)
+p_cox <- 1 - as.numeric(
+  summary(survfit(cox, newdata = enrolled),
+          times = 3 * 365.25 + 90)$surv
+)
+p_logistic <- as.numeric(predict(best, design(enrolled),
+                                 s = 'lambda.min', type = 'response'))
+
+round(c(mean_logistic = mean(p_logistic),
+        mean_cox = mean(p_cox),
+        rank_correlation = cor(p_logistic, p_cox,
+                               method = 'spearman')), 2)
+```
+
+```{r}
+#| label: adni-cox-guard
+#| include: false
+# 'The two models order the participants in almost the same way' and
+# 'The logistic model's average predicted risk is higher', by at least
+# two points; the Cox average is 'close to the Kaplan-Meier estimate'
+# (within two points).
+stopifnot(
+  length(p_cox) == nrow(enrolled),
+  cor(p_logistic, p_cox, method = 'spearman') > 0.95,
+  mean(p_logistic) - mean(p_cox) > 0.02,
+  abs(mean(p_cox) - risk_3y[['risk']]) < 0.02
+)
+```
+
+The two models order the participants in almost the same way. The
+logistic model's average predicted risk is higher,
+`r round(100 * mean(p_logistic))`% against
+`r round(100 * mean(p_cox))`%, which is the overstatement described in
+@sec-adni-sap. The Cox average is close to the Kaplan-Meier estimate of
+`r km_pct('risk')`%. In this extract, excluding early leavers hardly
+changed the order and raised the average. On the real files the
+comparison has to be made again.
+
 ### Exercises
 
 4. Suppose the modeling frame held every visit before month 12,
@@ -1412,11 +1944,62 @@ participant's second visit sits in the test fold while the first
 trained the model. The two visits are nearly identical, so the
 model is partly recognizing people it has seen. A new patient is
 never someone the model has seen. Only participant-level
-validation therefore estimates the performance the family in the
-opening would get.
+validation therefore estimates how the model would perform for one
+of Dr. N's patients who resembles the participants.
 :::
 
-## Reporting and deposit {#sec-adni-report}
+## Report: the memo, the report, and the deposit {#sec-adni-report}
+
+### The memo to Dr. N
+
+The numbers in the simulated files are not findings about Alzheimer's
+disease, so the memo cannot offer them as such. It can report something
+that the simulation does establish. The risk was built into the
+generator, so the error of each method can be measured (exercise 1).
+That answers the part of the request that was wrong.
+
+```{r}
+#| label: adni-memo-guard
+#| include: false
+# The memo: 'too low', 'closest', and 'ordered participants no better
+# than modestly' (AUC under 0.75); the count of simulated studies.
+stopifnot(risk[['naive']] < risk[['target']],
+          which.min(err) == 3, auc_test < 0.75,
+          ncol(risk_by_cohort) == 20)
+```
+
+> **To:** Dr. N, Neurology
+>
+> **From:** A. Statistician
+>
+> **Re:** Three-year risk of dementia in mild cognitive impairment
+>
+> **Finding.** The calculation your trainee used gives a risk that is
+> too low. We tested it on 20 simulated studies in which the true
+> three-year risk was `r risk_pct[['target']]`% on average. Counting
+> people who left early as not having progressed gave
+> `r risk_pct[['naive']]`%. The method we propose gave
+> `r risk_pct[['censored']]`%.
+>
+> **What is ready.** The scripts read your files, check them, and
+> produce the overall risk with its interval, the prediction model, and
+> the report. They run from start to finish on the simulated extract. The
+> plan was tagged before the diagnosis file was opened.
+>
+> **Limits.** No number here describes Alzheimer's disease, because
+> every file we used is simulated. The proposed method assumes that
+> people who leave have the same later risk as those who stay. That may
+> be wrong in a memory study. Nothing has been tested on patients like
+> yours.
+>
+> **Request.** Please run the scripts on the real files and send us the
+> tables, not the rows. Please also find out why participants left, if
+> ADNI recorded it. We advise against a calculator on the website until
+> the model has been tested on your own patients.
+
+Compare the memo with the one for Dr. Y in @sec-penguins-report. Both
+open with the finding. This one must also say what kind of finding it
+is, because a reader could take a simulated number for a real one.
 
 ### Reporting against TRIPOD+AI
 
@@ -1437,12 +2020,12 @@ checklist to submit.
 | Domain | What to report | Where the compendium supplies it |
 |---|---|---|
 | Title and abstract | Development of a prediction model with internal validation; population, predictors, outcome | `paper.qmd` |
-| Data and participants | Source (ADNI phases, dates), eligibility, the flow with counts | `01-build-cohort.R`; @tbl-adni-flow |
+| Data and participants | Source (ADNI phases, dates), eligibility, the flow with counts | `02-build-cohort.R`; @tbl-adni-flow |
 | Outcome | Conversion within three years: definition, ascertainment, handling of incomplete follow-up | SAP; `build_cohort()` |
-| Predictors | The eight baseline predictors, defined and measured at baseline | SAP; @tbl-adni-vars |
-| Sample size | Participants and events in training and test | @tbl-adni-flow; `04-model.R` |
+| Predictors | The eight baseline predictors, defined and measured at screening or baseline | SAP; @tbl-adni-vars |
+| Sample size | Participants and events in training and test | @tbl-adni-flow; `05-model.R` |
 | Missing data | Method and numbers excluded | SAP; @tbl-adni-flow |
-| Analysis | Model class, tuning, participant-level resampling, holdout | `04-model.R` |
+| Analysis | Model class, tuning, participant-level resampling, holdout | `05-model.R` |
 | Performance | Discrimination with CI; calibration plot, slope, intercept | `predictions.rds`; @fig-adni-calibration |
 | Fairness | Performance in relevant subgroups, such as sex | Exploratory analyses, labeled |
 | Model specification | The fitted model in full, so that others can apply it | Coefficients at `lambda.min` |
@@ -1462,8 +2045,8 @@ checklist to submit.
 : The two-part deposit for a DUA-restricted analysis.
 {#tbl-adni-deposit}
 
-The `ADNIMERGE` package *is* the data: its `adnimerge` object is
-what `scripts/01-build-cohort.R` loads. An image may therefore
+The `ADNIMERGE` package *is* the data: its `adnimerge` object is the
+merged table itself. If your project installs the package, an image may therefore
 carry DUA-restricted data without anyone intending it to. Whether
 yours does depends on your Dockerfile, which this chapter does not
 show, so treat the following as a likely risk to check, not a
@@ -1475,7 +2058,7 @@ in the image, and publishing the image publishes the data. A
 tarball left in the build context is copied into the image by
 `COPY . .` even when nothing installs it. If the tarball is
 absent, the build that restores the full lock file fails for
-every reviewer instead. Keep `data/raw/` and `renv/cellar/` out
+every reviewer instead. Keep `raw_data/` and `renv/cellar/` out
 of the build context with `.dockerignore` entries, build the
 public image from a lock file or `renv` profile without
 `ADNIMERGE`, and inspect the image before you push it
@@ -1491,19 +2074,19 @@ docker run --rm adni-mci:public sh -c \
 Each command exits with status 1 when it finds restricted data,
 the first as an installed package and the second as any file or
 folder whose name starts with `adnimerge` in any case: the
-tarball, and also the frozen `adnimerge_20260301.rds` or
-`adnimerge_clean.rds` if either slipped into the build context.
-Other derived files, such as `analytic_cohort.rds`, need the
-`.dockerignore` entries; no name search finds them all.
+tarball, and also `adnimerge_clean.rds` if it slipped into the build
+context. The raw CSV files, and other derived files such as
+`analytic_cohort.rds`, need the `.dockerignore` entries. No name search
+finds them all.
 Make your publish step stop on either. If the image must contain
 `ADNIMERGE`, push it only to a private registry that your DUA
 permits, never to a public one.
 
 Collaborators with DUA access run the full analysis. Reviewers
 without it run every script against the synthetic generator. Make
-that the default. `scripts/01-build-cohort.R` should read the
-frozen ADNI file when it exists and call the generator in
-`scripts/00-simulate.R` when it does not. It should say which it
+that the default. `scripts/01-prepare.R` should read the files in
+`raw_data/` when they exist and call the generator in
+`scripts/00-simulate.R` when they do not. It should say which it
 used.
 
 ### Verifying reproducibility
@@ -1538,6 +2121,68 @@ should say this explicitly. The paper should never report a
 synthetic number, so that no reader can mistake one for the
 other.
 :::
+
+## Present: the closing meeting {#sec-adni-present}
+
+The talk lasts ten minutes, with ten minutes for questions. It keeps the
+order of @sec-presenting: the finding, the evidence, the limits, and the
+request. There is time for one more figure. Two serve this project well.
+The first shows the methods of exercise 1 beside the true risk. The
+second is the cohort flow, which shows how many people left early. Put
+the word 'simulated' in the title of any slide that shows a number from
+these files.
+
+This meeting is harder than the one with Dr. Y. Dr. N asked for a
+calculator and is not getting one. Expect to be pressed.
+
+| Dr. N asks | A direct answer |
+|:----|:------|
+| 'So what do I tell the family?' | 'After you run this on the real files, a risk for people like the ADNI volunteers, with its range. It will not say what happens to one person.' |
+| 'Why is your AUC not 0.95?' | 'This one comes from simulated data, so it tells us nothing. On real data, a model that uses later visits already holds part of the answer.' |
+| 'Can I put it online while we wait?' | 'I advise against it. Nobody has tested it on patients like yours, and a family could act on the number.' |
+| 'Was my trainee wrong?' | 'It is an easy mistake. It treats people who left as people who stayed well, so the risk comes out too low.' |
+| 'Can your assistant look at the real files to save time?' | 'Not unless ADNI approves them. You can run the scripts, and we will help from the tables.' |
+
+: Five questions for the closing meeting. {#tbl-adni-questions}
+
+::: {.callout-note collapse='true' title='Check'}
+**Question.** Dr. N says, 'I understand the limits, but patients want a
+number today. I'll use the one from your slide.' How do you respond?
+
+**Answer.** Say directly that the number on the slide was made up by a
+computer program and describes no patient. Then offer something that can
+be used now. A published estimate from a study of clinic patients, with
+its source, is better than any number in this project. If a slide could
+be read as giving patients a number, the slide has to change.
+:::
+
+## A short discussion of ethics {#sec-adni-ethics}
+
+The agreement and the plan are rules that a reviewer can check. Four
+questions are left that no rule settles. In a course, take one of them
+in a group for ten minutes and report back. @sec-ethics develops the
+subject.
+
+1. **The people in the files.** ADNI volunteers agreed to share their
+   records for research on Alzheimer's disease. Consider whether a tool
+   on a clinic's website is a use they would expect. Then consider who
+   should decide.
+2. **The people outside the files.** A model learns from those who
+   enrolled and kept coming back. Name two groups of Dr. N's patients who
+   are probably missing. Say what could go wrong if the model is used for
+   them.
+3. **The effect of a number.** A high predicted risk can help a family
+   plan. It can also cause distress or affect decisions about work,
+   driving, or insurance. The APOE result says something about relatives
+   who were never asked. Decide what Dr. N should offer before giving a
+   number.
+4. **The two kinds of error.** A threshold trades missed cases for false
+   alarms. The plan uses the Youden index, which weights sensitivity and
+   specificity equally. That is a judgment about patients, made by a
+   formula. Say whose judgment it should be.
+
+These questions have no key. A good answer names who is affected, what
+could happen to them, and what the analyst can do about it.
 
 ## Rules of thumb
 
@@ -1634,6 +2279,9 @@ executable specification.
 
 | Task | Code | Guards against |
 |---|---|---|
+| Raw scores | `distinct()`, then take each score from its own visit | Rows entered twice; predictors that are missing for everyone |
+| Sealed outcome | Tag the plan, then read `sealed/` | A plan that followed the result |
+| Overall risk | `survfit(Surv(time, event) ~ 1)` | Early leavers counted as non-converters |
 | Synthetic stand-in | `simulate_adnimerge()` plus schema assertions | Code no reviewer can run |
 | Outcome observed | `converted_by_3y \| last_dx_days >= horizon - tolerance` | Dropouts counted as non-converters |
 | Cohort flow | Count after every `filter()` | Unreported selection |

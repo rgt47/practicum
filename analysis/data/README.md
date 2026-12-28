@@ -8,7 +8,8 @@ real people.
 ```
 data/
 ├── raw_data/
-│   └── hfhome/        # HF-HOME trial exports and codebook
+│   ├── hfhome/        # HF-HOME trial exports and codebook
+│   └── adni_simulated/  # simulated files for the ADNI project
 ├── derived_data/      # build products; empty in the repository
 └── README.md          # this file
 ```
@@ -70,6 +71,23 @@ The script calls `practicum::hfhome_generate()` with seed
 20260423 and writes the eight files and the codebook. Every
 number in the codebook is computed from the data it writes.
 
+## The simulated ADNI files (`raw_data/adni_simulated/`)
+
+Six CSV files with the layout of an extract from the Alzheimer's
+Disease Neuroimaging Initiative (ADNI), for the project in Part II.
+They are simulated and hold no ADNI data. The codebook is
+`raw_data/adni_simulated/README.md`.
+
+Two files, in the `sealed` subfolder, carry information about the
+outcome. A student should not open that folder until their analysis plan
+is tagged.
+
+The files are generated:
+
+```bash
+Rscript analysis/scripts/make_adni.R
+```
+
 ## Derived data (`derived_data/`)
 
 Chapters and the capstone write cleaned and analysis-ready
@@ -86,6 +104,6 @@ Two case studies use data that is not stored here:
   which includes the raw file, `penguins_raw.csv`.
 - **ADNI** (Chapter 22). The Alzheimer's Disease Neuroimaging
   Initiative data are available only under a data-use agreement
-  and are not redistributed. The chapter runs its pipeline on a
-  synthetic stand-in, and explains how to run it on the real data
+  and are not redistributed. The chapter runs its pipeline on the
+  simulated files described above, and explains how to run it on the real data
   once access is granted.
