@@ -162,6 +162,18 @@ format:
       text: |
         \usepackage{fontspec}
         \setmonofont{DejaVu Sans Mono}[Scale=0.9]
+        % Code is written to 78 characters, which does not fit a 4.9in
+        % text block at full size. A smaller size holds about 72, and
+        % fvextra wraps the rest instead of running off the page.
+        \usepackage{fvextra}
+        \fvset{fontsize=\footnotesize, breaklines=true,
+          breaknonspaceingroup=true, breakafter={/,(=:@&},
+          breaksymbolleft={}, breakindentnchars=2}
+        \DefineVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\}}
+        \AtBeginDocument{%
+          \DefineVerbatimEnvironment{verbatim}{Verbatim}{}}
+        % Lets TeX widen the spaces in a line that ends in long code.
+        \setlength{\emergencystretch}{3em}
         % Quarto emits mermaid diagrams with an explicit natural size,
         % e.g. width=12.73in on a 4.9in text block, which runs off the
         % page. Explicit keys beat \setkeys{Gin} defaults, so the clamp
@@ -205,6 +217,9 @@ format:
 filters:
   - at: pre-ast
     path: _filters/pdf-answers.lua
+  - at: pre-ast
+    path: _filters/pdf-margin-figures.lua
+  - _filters/pdf-code-breaks.lua
   - _filters/contents-html-only.lua
   - at: post-finalize
     path: _filters/pdf-callouts.lua

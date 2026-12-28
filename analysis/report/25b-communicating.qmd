@@ -1371,7 +1371,7 @@ the override above is explicit.
 ### Exercises
 
 4. Extend `table1_data` to include `site`, and produce the table
-   stratified by arm and faceted by site using `tbl_strata()`. Which
+   stratified by arm, with a panel for each site, using `tbl_strata()`. Which
    covariate's balance would you report in the main text if a
    reviewer asked whether randomization was stratified correctly,
    and why?
@@ -1388,9 +1388,16 @@ site_data |>
   select(site, arm, ef_stratum) |>
   tbl_strata(
     strata = site,
-    .tbl_fun = ~ .x |> tbl_summary(by = arm, missing_text = "Missing")
+    .tbl_fun = ~ .x |>
+      tbl_summary(by = arm, missing_text = "Missing") |>
+      modify_header(all_stat_cols() ~ "**{level}**"),
+    .combine_with = "tbl_stack"
   )
 ```
+
+Stacking the sites, rather than setting them side by side, keeps the
+table narrow enough to print. The header omits the number of patients in
+each arm, because that number differs by site.
 
 `ef_stratum`, because the SAP named site and ejection-fraction
 stratum as the randomization strata (@sec-analysis-plan).

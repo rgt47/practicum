@@ -144,7 +144,7 @@ VOLUME_STRUCTURE = {
 
 def build_anchor_map():
     anchor_to_file = {}
-    heading_re = re.compile(r'\{#((?:sec|fig|tbl)-[A-Za-z0-9-]+)\}')
+    heading_re = re.compile(r'\{#((?:sec|fig|tbl)-[A-Za-z0-9-]+)(?=[\s}])')
     label_re = re.compile(r"^\s*#\|\s*label:\s*((?:fig|tbl)-[A-Za-z0-9-]+)", re.M)
     all_parts = sorted({p for struct in VOLUME_STRUCTURE.values() for p, _ in struct})
     all_files = (list(CHAPTER_TITLES) + [f for f, *_ in APPENDIX_INFO]
