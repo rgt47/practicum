@@ -38,7 +38,8 @@ pipeline_diagram('present')
 ```
 
 ::: {.callout-note title='In this chapter'}
-**Reading time.** About 20 minutes.
+**Reading time.** About 20 minutes, or 35 with the section on longer
+talks, which belongs to Part II.
 
 **You'll need.** @sec-penguins, whose result the talk presents, and
 @sec-quarto, because the slides are a Quarto document. The code uses:
@@ -58,6 +59,8 @@ library(palmerpenguins)
 - Make a figure that an audience can read from the back of a room.
 - Answer an investigator's question directly, including a question the
   data cannot answer.
+- Plan a ten- or twenty-minute talk on an inconclusive result, and
+  prepare for harder questions (Part II).
 
 **Outline.**
 
@@ -67,6 +70,7 @@ library(palmerpenguins)
 - [Questions](#sec-presenting-questions)
 - [Rehearsal](#sec-presenting-rehearsal)
 - [How the talk is graded](#sec-presenting-rubric)
+- [A longer talk and harder questions](#sec-presenting-long), for Part II
 :::
 
 ::: {.callout-note collapse='true' title='Skip ahead?'}
@@ -496,15 +500,236 @@ recording.
 
 A pass requires a strong answer on 'Fidelity'. A clear talk that
 overstates the result does more harm than an unclear one that does not.
+For the ADNI talk, use the same table with a limit of ten minutes.
 
-## Longer talks and other audiences
+## A longer talk and harder questions {#sec-presenting-long}
 
-A twenty-minute talk to a clinical group keeps the same order: the
-finding, the evidence, the limits, and the request. It has time for a
-second figure and a fuller account of the design.
-@sec-communicating-talk works through one for a trial whose result is
-inconclusive, which is harder to present than a clear finding. The ADNI
-project in Part II is a place to practice it.
+This section belongs to Part II. Readers working on the penguins project
+can skip it. Read it before the ADNI talk, after @sec-communicating.
+
+A longer talk keeps the order of the short one: the finding, the
+evidence, the limits, and the request. The added time goes to the
+evidence and to the questions. It does not go to the history of the
+work.
+
+| Part | Ten minutes | Twenty minutes |
+|:--|:-----|:-----|
+| The finding | Minutes 0 to 1 | Minutes 0 to 2 |
+| The evidence | Minutes 1 to 5, two figures | Minutes 2 to 11, the design and up to three figures |
+| The limits | Minutes 5 to 8 | Minutes 11 to 17 |
+| The request | Minutes 8 to 10 | Minutes 17 to 20 |
+
+: Two longer talks. As before, the times are the authors' suggestion.
+{#tbl-presenting-long}
+
+The first two minutes matter most. A person who leaves after two minutes
+should have the finding. The minutes that follow are for those who want
+to know whether to believe it. @sec-communicating-arc gives a
+three-sentence form, 'and, but, therefore', that fits this opening.
+
+### When the result is inconclusive
+
+An inconclusive result is harder to present than a clear one. The
+audience expects a yes or a no, and the data support neither. The
+example here is HF-HOME, a simulated trial of home-health visits after a
+hospital stay for heart failure. Half the patients were assigned to a
+visit within seven days of discharge, and half to usual care. The
+outcome is readmission or death within 30 days. @sec-communicating
+derives the result.
+
+```{r}
+#| label: presenting-hfhome
+#| include: false
+# The same estimator, resamples, and seed as the 'comm-primary' chunk
+# of the Communicating chapter, so that both chapters quote one result.
+hf <- local({
+  read_hf <- function(file) {
+    readr::read_csv(
+      file.path('..', 'data', 'raw_data', 'hfhome', file),
+      col_types = readr::cols(patient_id = 'c', .default = '?')
+    )
+  }
+  add <- function(x, y) {
+    left_join(x, y, by = 'patient_id', relationship = 'one-to-one',
+              unmatched = 'error')
+  }
+  d <- read_hf('randomization.csv') |>
+    select(patient_id, ef_stratum, arm) |>
+    add(read_hf('outcomes.csv') |>
+          select(patient_id, ascertained, event_30d)) |>
+    mutate(arm = factor(arm, levels = c('Usual care', 'Home health'))) |>
+    add(read_hf('demographics.csv') |> select(patient_id, age, sex)) |>
+    add(read_hf('baseline.csv') |>
+          select(patient_id, ef_pct, discharge_med_count)) |>
+    add(read_hf('randomization.csv') |> select(patient_id, site))
+  reduction <- function(d) {
+    fit <- glm(event_30d ~ arm + age + sex + ef_pct +
+                 discharge_med_count + site,
+               family = binomial, data = d[d$ascertained, ])
+    risk <- vapply(levels(d$arm), \(a) {
+      mean(predict(fit, newdata = mutate(d, arm = factor(
+        a, levels = levels(d$arm))), type = 'response'))
+    }, numeric(1))
+    100 * (risk[['Usual care']] - risk[['Home health']])
+  }
+  est <- reduction(d)
+  set.seed(20260423)
+  boot <- replicate(2000, reduction(
+    d[sample(nrow(d), replace = TRUE), ]))
+  ci <- quantile(boot, c(0.025, 0.975), names = FALSE)
+  list(est = est, lower = ci[1], upper = ci[2], design = 5)
+})
+# 'between no effect and a reduction', 'includes both', 'lower risk'
+stopifnot(hf$est > 0, hf$lower < 0, hf$upper > hf$design)
+```
+
+The risk was `r sprintf('%.1f', hf$est)` percentage points lower with home
+health. The 95% confidence interval runs from
+`r sprintf('%.1f', hf$lower)` to `r sprintf('%.1f', hf$upper)`. It includes
+both no effect and the `r hf$design`-point reduction that the trial was
+designed to detect.
+
+**Put the uncertainty in the title.** A slide titled 'Results' says
+nothing. 'Home health: between no effect and a
+`r sprintf('%.0f', hf$upper)`-point reduction, and the trial cannot tell
+which' states the finding and its limit together.
+
+**Show the estimate once, and large.** @fig-presenting-interval has one
+point, one interval, and two reference lines. A regression table does
+not belong on the slide. Keep it in the report, or on a backup slide.
+
+```{r}
+#| label: fig-presenting-interval
+#| fig-cap: "The main result of HF-HOME, drawn for a slide. The interval
+#|   includes both reference lines, so the trial cannot tell no effect
+#|   from the reduction it was designed to detect."
+#| fig-alt: "One point with a horizontal 95% interval, on an axis of
+#|   percentage-point reduction in 30-day readmission or death. The
+#|   point lies between two dashed vertical lines, one at zero labeled
+#|   No effect and one at 5 labeled Planned reduction. The interval
+#|   crosses both lines."
+#| fig-width: 6.5
+#| fig-height: 2.4
+marks <- data.frame(x = c(0, hf$design),
+                    label = c('No effect', 'Planned reduction'))
+ggplot(as.data.frame(hf)) +
+  geom_segment(data = marks, linetype = 'dashed',
+               aes(x = x, xend = x, y = -0.5, yend = 0.6)) +
+  geom_text(data = marks, aes(x = x, y = 0.85, label = label),
+            size = 5) +
+  geom_pointrange(aes(x = est, y = 0, xmin = lower, xmax = upper),
+                  linewidth = 1.2, size = 1.2,
+                  color = '#0072B2') +
+  scale_x_continuous(limits = c(-3, 8)) +
+  scale_y_continuous(limits = c(-0.5, 1), breaks = NULL) +
+  labs(x = 'Reduction in readmission or death (points)',
+       y = NULL) +
+  theme_minimal(base_size = 16) +
+  theme(panel.grid.minor = element_blank())
+```
+
+### Backup slides
+
+Three questions follow almost any clinical analysis. Prepare one backup
+slide for each, and place them after the last slide of the talk.
+
+| Expected question | Backup slide for HF-HOME | Backup slide for ADNI |
+|:----|:-----|:-----|
+| 'What about the people who dropped out?' | How far the missing outcomes would have to depart from the assumption to change the result | The number who left early, and the risk by each method of counting them |
+| 'Could something else explain this?' | How patients were assigned, and how the two groups compared at the start | Who volunteers for ADNI, and how they differ from clinic patients |
+| 'Does it hold for my patients?' | The one subgroup that the plan named in advance | The risk by early or late impairment, labeled exploratory |
+
+: Backup slides for three expected questions. {#tbl-presenting-backup}
+
+Do not show code. One line on the last slide should name the repository
+and its digital object identifier (DOI).
+
+### Harder questions
+
+The rule from the short talk still applies: answer, support, stop. The
+questions below are harder because the person asking wants something, or
+because other people are listening.
+
+| What happens | What to do | Example |
+|:----|:-----|:------|
+| The question assumes a claim you did not make | Correct the assumption first, then answer | 'We did not find a reduction. The data fit one, and they fit no effect.' |
+| Someone asks you to soften a limit | Repeat the limit in the same words | 'The trial cannot tell the two apart. That is the result.' |
+| Someone wants a subgroup you did not plan | Say that it was not planned, and what that means | 'I can look. It would raise a question for a new study, and could not answer one.' |
+| Two people in the room disagree | Say which part the data settle, and leave the rest to them | 'The data settle the size of the difference. Whether it is worth the cost is your decision.' |
+| Someone finds a possible error | Thank them, say what it would change, and give a date | 'If that date is wrong, the count changes. I will check and write to everyone tomorrow.' |
+| You are asked for something you have refused | Give the reason once, then what you can offer | 'Nobody has tested it on your patients. I can plan that test with you.' |
+
+: Six harder questions. {#tbl-presenting-hard}
+
+Do not correct a possible error during the talk. A number worked out
+under pressure is likely to be wrong, and people will write it down.
+
+The last row describes the ADNI meeting. Dr. N asked for a calculator
+and will not receive one. State the refusal and the alternative in the
+first two minutes. An investigator who learns of it on the last slide
+may reasonably feel misled.
+
+::: {.callout-note collapse='true' title='Check'}
+**Question.** A colleague's slide shows the HF-HOME estimate as a bar
+from zero to `r sprintf('%.1f', hf$est)`, with no interval. Its title is
+'Home health reduced readmissions'. Name the two problems.
+
+**Answer.** The title claims a reduction that the interval does not
+establish. The figure leaves out the interval that would have shown
+this. A bar also suggests that the effect is exactly
+`r sprintf('%.1f', hf$est)` points. In fact any value from
+`r sprintf('%.1f', hf$lower)` to `r sprintf('%.1f', hf$upper)` is
+consistent with the data. A point and an interval, with lines at zero
+and at the planned reduction, correct both problems.
+:::
+
+```{r}
+#| label: presenting-long-guard
+#| include: false
+# 'a reduction that the interval does not establish', 'the interval
+# includes zero', and 'also fits the reduction we planned for' (the
+# Check above and exercise 5) depend on this.
+stopifnot(hf$est > 0, hf$lower < 0, hf$upper > hf$design)
+```
+
+### Exercises
+
+4. Plan the ten-minute ADNI talk. Write the slide titles in order, then
+   name the two figures and three backup slides you would prepare.
+
+::: {.callout-note collapse='true' title='Solution'}
+One good set of titles has five slides. (1) 'The first number was too low,
+because it counted people who left as still well.' (2) 'In simulated
+studies with a known risk, our method came closest.' (3) 'About a third of the
+participants have no visit near month 36.' (4) 'These files are
+simulated, so no number here describes a patient.' (5) 'Please run the
+scripts on the real files, and wait on the website.' The figures are the
+comparison of methods and the cohort flow. The backup slides are the
+three in @tbl-presenting-backup. The refusal appears in the last title,
+so say it aloud during the first slide too.
+:::
+
+5. Write a reply of no more than three sentences to each remark. (a)
+   'So home health failed?' (b) 'The difference is
+   `r sprintf('%.1f', hf$est)` points. That is a trend, surely.' (c) 'My
+   patients in the preserved ejection-fraction group did well. Can you
+   show that group alone?'
+
+::: {.callout-note collapse='true' title='Solution'}
+(a) 'No. The trial could not tell whether home health helps. The result
+fits no effect, and it also fits the reduction we planned for.'
+
+(b) 'I would not call it a trend, because that suggests a direction the
+data do not establish. The interval includes zero.'
+
+(c) 'Yes, because the plan named that subgroup in advance. It is
+supportive only, so it cannot replace the main result. I will show both
+groups together with their intervals.'
+
+The third reply differs from the row on unplanned subgroups in
+@tbl-presenting-hard. Whether the plan named the subgroup decides which
+reply is correct, so check the plan before the meeting.
+:::
 
 ## Rules of thumb
 
@@ -519,7 +744,7 @@ project in Part II is a place to practice it.
 
 ## Cumulative practice
 
-4. *Cumulative (uses @sec-penguins and @sec-quarto).* Build `talk.qmd`
+6. *Cumulative (uses @sec-penguins and @sec-quarto).* Build `talk.qmd`
    for your own penguins project. Compute every number from your derived
    dataset. Then change one bird's body mass in a copy of the data,
    render again, and confirm that the slides change.
@@ -533,7 +758,7 @@ the slide, although rounding may hide a small change. Use a large one,
 such as adding 2,000 g.
 :::
 
-5. *On your own work (no key).* Give the five-minute talk to someone who
+7. *On your own work (no key).* Give the five-minute talk to someone who
    did not work on the project. Record it, grade it with
    @tbl-presenting-rubric, and write down what the listener said when
    asked to repeat the finding.
@@ -548,6 +773,7 @@ such as adding 2,000 g.
 | Figure | One figure, large text, labels in place of a legend | Readable from the back of the room |
 | Build | `quarto render talk.qmd` | Numbers change when the data change |
 | Answer | Answer, support, stop | The answer is the same when the question is repeated |
+| Longer talk | Same order, three backup slides | Each expected question has a slide |
 | Rehearse | Aloud, timed, to someone new to the work | Within five minutes |
 
 : Presenting at a glance. {#tbl-presenting-cheat-sheet}

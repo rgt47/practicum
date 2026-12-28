@@ -1182,6 +1182,12 @@ Habit 10 extended from numbers to the words that interpret them.
 The 'Collaborating with an LLM' section is reduced to two callouts
 (memo drafting; reviewer responses). The adversarial self-review
 prompt survives as a paragraph in the peer-review section.
+On 2026-12-28 the section on the talk moved to @sec-presenting-long,
+in the Presenting chapter, which now covers longer talks, inconclusive
+results, and harder questions. The plain-language summary became its own
+section here. Five sections besides it were marked optional, so that the
+one-quarter course requires only the argument, null results, and the
+memo.
 
 ### Federal Requirements and Deposition
 

@@ -10,9 +10,10 @@ The first is 'no, it was not significant', which a reader takes
 to mean 'home health does not work'. The second is 'yes,
 readmissions fell by two and a half points', which a reader
 takes as a finding. Neither contains a false number. This
-chapter is about the reply that is right. It is also about the
-three documents in which a statistician is judged on it: the
-memo, the talk, and the response to reviewers.
+chapter is about the reply that is right. It is also about two
+documents in which a statistician is judged on it: the memo and
+the response to reviewers. The talk has its own chapter,
+@sec-presenting.
 
 ::: {.bookepigraph}
 ```{=latex}
@@ -40,20 +41,20 @@ source('_pipeline.R')
 #| fig-width: 6.5
 #| fig-height: 2
 #| fig-cap: "Where this chapter sits: the memo and the response to
-#|   reviewers belong to the Report stage, and the talk to the
-#|   Present stage, where the analysis meets the people who will act
-#|   on it."
-#| fig-alt: !expr pipeline_alt(c('report', 'present'))
-pipeline_diagram(c('report', 'present'))
+#|   reviewers belong to the Report stage, where the analysis is
+#|   written for the people who will act on it."
+#| fig-alt: !expr pipeline_alt('report')
+pipeline_diagram('report')
 ```
 
 ::: {.callout-note title='In this chapter'}
-**Reading time.** About 35 minutes.
+**Reading time.** About 20 minutes, or 35 with the optional sections.
 
 **You'll need.** @sec-team-science-intake for Dr. X, the HF-HOME
 question, and the three registers of a claim, @sec-analysis-plan for the HF-HOME statistical analysis plan
-(SAP), and @sec-missing-trials for the tipping-point analysis. The
-code reads the running study's files and uses:
+(SAP). The optional section on
+sensitivity also uses the tipping-point analysis of
+@sec-missing-trials. The code reads the running study's files and uses:
 
 ```r
 library(dplyr)
@@ -77,13 +78,13 @@ library(ggplot2)
 
 - [Argument, not chronology](#sec-communicating-arc)
 - [Null and inconclusive results](#sec-communicating-null)
-- [What would change the conclusion](#sec-communicating-sensitivity)
+- [Optional: what would change the conclusion](#sec-communicating-sensitivity)
 - [The memo](#sec-communicating-memo)
-- [The talk](#sec-communicating-talk)
-- [Publication and submission tables](#sec-communicating-table1)
-- [Choosing a reporting guideline](#sec-communicating-guidelines)
-- [The response to reviewers](#sec-communicating-reviewers)
-- [Peer review as a practice](#sec-communicating-review)
+- [Optional: a plain-language summary](#sec-communicating-lay)
+- [Optional: publication and submission tables](#sec-communicating-table1)
+- [Optional: choosing a reporting guideline](#sec-communicating-guidelines)
+- [Optional: the response to reviewers](#sec-communicating-reviewers)
+- [Optional: peer review as a practice](#sec-communicating-review)
 :::
 
 ::: {.callout-note collapse='true' title='Skip ahead?'}
@@ -112,14 +113,24 @@ for until the end. It also asks them to hold six irrelevant
 facts in memory on the promise that they will matter later.
 
 Presenting an analysis is argument: here is the claim, here is
-the evidence, here is what would have changed my mind. The three
-genres in this chapter are three audiences for that argument.
-The talk gets the least evidence and the most argument. The
-response to reviewers gets the most evidence and the least
-latitude. Everything in them is a matter of judgment, and no
-tool does it for you.
+the evidence, here is what would have changed my mind. Three
+documents put that argument to three audiences. A talk
+(@sec-presenting) has the least evidence and the most argument.
+The response to reviewers has the most evidence and the least
+latitude. The memo lies between them. Each is a matter of
+judgment, and no tool does it for you.
 
 ### The result to communicate
+
+The example in this chapter is HF-HOME, a simulated trial and not
+one of your first two projects. Dr. X, a cardiologist, asked
+whether a home-health visit within seven days of discharge
+prevents readmission or death after a stay for heart failure.
+Patients were randomly assigned to visits or to usual care, and
+the outcome was recorded at 30 days. The trial was planned to
+detect a fall in risk from 25% to 20%. We use it here because its
+result is inconclusive, which is harder to report than a clear
+finding. You will meet the full study in Part III.
 
 Every number this chapter quotes about HF-HOME is computed below
 from the running study's files and inserted by inline code, never
@@ -600,7 +611,12 @@ clinically important benefit or harm'. The PI's sentence would be
 defensible only if the interval lay wholly inside $(-2, 2)$.
 :::
 
-## What would change the conclusion {#sec-communicating-sensitivity}
+## Optional: what would change the conclusion {#sec-communicating-sensitivity}
+
+This section is optional in the one-quarter course. The capstone uses
+it, so semester students read it in week 14, after
+@sec-missing-trials. @sec-communicating-memo explains the little that
+the memo needs from it.
 
 `r sprintf("%.1f%%", 100 * p_missing)` of HF-HOME's patients have
 no ascertainable outcome. The primary estimate is valid if loss to
@@ -618,7 +634,7 @@ analysis itself (missing at random, MAR, given arm and the
 covariates). Every
 randomized patient stays in the denominator. The report names
 every combination that would change the conclusion, in either
-direction.
+direction. <!-- verdict-ok: describes the method, not a result -->
 
 ### The grid on the running study
 
@@ -933,7 +949,6 @@ write. A PI will file and forget a memo that ends without one.
 The two versions below report the same analysis. The first
 follows the chronology; the second follows the five parts.
 
-::: {layout-ncol=2}
 ::: {#memo-before}
 **Before (chronological).**
 
@@ -961,13 +976,33 @@ negative. The missing outcomes do not plausibly change this (see
 the tipping-point grid). I can draft methods and results in two
 weeks.
 :::
-:::
 
 The first version is accurate, but it is of no use to a busy
 reader. The finding arrives in the sixth sentence, in the form a
 reader converts to 'no effect', and there is no request. The
 second gives the finding, its meaning, the recommendation, and
 the principal threat in four sentences.
+
+The second version mentions a *tipping-point grid*, and so does the
+full memo below. The grid answers
+one question: how different the patients with missing outcomes would
+have to be before the conclusion changed. The analyst supposes that
+those patients had a higher or lower risk than the model predicts, and
+recomputes the result. The plan names seven levels of risk for each of
+the two groups, which gives a grid of `r nrow(grid)` combinations. The
+memo reports how many combinations would change the conclusion, and in
+which direction. @sec-communicating-sensitivity shows the full grid.
+
+```{r}
+#| label: comm-before-after-guard
+#| include: false
+# Both versions of the memo ('not statistically significant';
+# 'inconclusive'; 'consistent with no effect and with the reduction we
+# planned for') and 'seven levels of risk for each of the two groups'
+# depend on this.
+stopifnot(p_value > 0.05, diff > 0, ci[["lower"]] < 0,
+          ci[["upper"]] > design_diff, nrow(grid) == 7^2)
+```
 
 ### Worked example: the HF-HOME memo
 
@@ -995,7 +1030,9 @@ stopifnot(pattern == "Inconclusive", n_harm == 0,
 ```
 
 > **To:** Dr. X, Cardiology
+>
 > **From:** A. Statistician
+>
 > **Re:** HF-HOME primary analysis, 2026-06-15
 >
 > **Finding.** HF-HOME is inconclusive. Assignment to home-health
@@ -1153,76 +1190,9 @@ numbers can be relied on. That depends more on how you handle
 the ones that change than on the ones that do not.
 :::
 
-## The talk {#sec-communicating-talk}
+## Optional: a plain-language summary {#sec-communicating-lay}
 
-Twenty minutes, a clinical audience, most of whom will not
-remember a number.
-
-**The first two minutes carry the talk.** Deliver the
-and/but/therefore. If the audience leaves after two minutes they
-should have the finding. Everything after is for those who want
-to know whether to believe it.
-
-**One idea per slide, and the idea is the title.** A slide titled
-'Results' says nothing. A slide titled 'Home health: between no
-effect and a `r sprintf("%.0f", ci[2])`-point reduction; the trial
-cannot tell which' states the point. The figure beneath it is
-the evidence for the title. A listener who reads only the titles
-should get the argument.
-
-```{r}
-#| label: comm-talk-guard
-#| include: false
-# The slide title 'between no effect and a reduction; the trial
-# cannot tell which' depends on this.
-stopifnot(ci[["lower"]] < 0, ci[["upper"]] > 0)
-```
-
-**Show the estimate with its uncertainty, once, and large.** For
-HF-HOME that is the inconclusive row of @fig-comm-patterns on its
-own: the point and interval, a line at zero, and the design
-difference marked,
-drawn with `geom_pointrange()` as in @sec-graphics. It is the
-single most important object in the talk. Do not bury it in a
-regression table, and do not show a regression table unless someone
-asks.
-
-**Anticipate the three questions.** For almost any clinical
-analysis they are the same. How did you handle the patients who
-dropped out? Could this be confounding? Does it hold in the
-subgroup I care about? Have a backup slide for each. For HF-HOME
-the first is @fig-comm-tipping. A question answered in ten
-seconds from a backup slide does more for your credibility than
-the prepared talk.
-
-**Do not show code.** The compendium is where the code lives, and
-the audience is not there to audit it. One line at the end,
-naming the repository and its digital object identifier (DOI),
-is enough.
-
-::: {.callout-note collapse='true' title='Check'}
-**Question.** A colleague's slide shows HF-HOME's estimate as a
-bar from zero to `r sprintf("%.1f", diff)` with no interval,
-titled 'Home health reduced readmissions'. Name the two problems.
-
-**Answer.** The title claims a reduction the interval does not
-establish, and the figure removes the interval that would have
-shown this. The bar also invites the reader to compare lengths,
-as if `r sprintf("%.1f", diff)` points were the effect, when any value
-from `r sprintf("%.1f", ci[1])` to `r sprintf("%.1f", ci[2])` is
-consistent with the data. A point-and-interval plot against zero
-and the design difference fixes both.
-
-```{r}
-#| label: comm-talk-check-guard
-#| include: false
-# 'A bar from zero to the estimate' and 'the title claims a
-# reduction the interval does not establish' depend on this.
-stopifnot(diff > 0, ci[["lower"]] < 0)
-```
-:::
-
-### A plain-language summary
+This section is optional.
 
 Some journals and funders ask for a one-page summary written for
 the trial's participants and the general public, and for trials
@@ -1233,7 +1203,7 @@ the results, its content set by the regulation's Annex V
 HF-HOME, a trial of home visits rather than a medicine, falls
 outside that rule, but the practice is good either way. The
 summary is separate from the technical abstract. The
-problem is the same as for the talk, matching the writing to the
+problem is the same as for a talk (@sec-presenting), matching the writing to the
 audience, but for readers one step further from the work. The
 words this chapter has used to be precise ('interval', 'MCID',
 'inconclusive') are words a lay reader skims past. The method is
@@ -1271,7 +1241,9 @@ stopifnot(ci[["lower"]] < 0, ci[["upper"]] > design_diff,
           ci[["lower"]] > -design_diff)
 ```
 
-## Publication and submission tables {#sec-communicating-table1}
+## Optional: publication and submission tables {#sec-communicating-table1}
+
+This section is optional. Read it when you prepare a manuscript.
 
 A reviewer who wants to know whether randomization worked reads a
 manuscript's Table 1 before its abstract. A reader deciding
@@ -1427,7 +1399,9 @@ that stratification worked. Age or sex balance is a secondary,
 reassuring fact rather than the one the design promised.
 :::
 
-## Choosing a reporting guideline {#sec-communicating-guidelines}
+## Optional: choosing a reporting guideline {#sec-communicating-guidelines}
+
+This section is optional. Read it when you plan a manuscript.
 
 CONSORT governs this chapter's examples because HF-HOME is a
 randomized trial. In general, however, a reporting guideline is
@@ -1528,7 +1502,9 @@ paper that reports only STROBE items for the risk score would omit
 calibration entirely, which a STROBE checklist does not ask for.
 :::
 
-## The response to reviewers {#sec-communicating-reviewers}
+## Optional: the response to reviewers {#sec-communicating-reviewers}
+
+This section is optional. Read it when a manuscript comes back.
 
 The manuscript comes back with three reviewers and eleven
 comments, of which five are statistical and land on you. The
@@ -1775,9 +1751,12 @@ label, not in force: pre-specified, it is reported as supportive,
 but it spends no alpha and cannot become confirmatory.
 :::
 
-## Peer review as a practice {#sec-communicating-review}
+## Optional: peer review as a practice {#sec-communicating-review}
 
-You learn the skills above by reviewing other people's work more
+This section is optional. Read it before you review a colleague's
+analysis.
+
+You learn the skills of this chapter by reviewing other people's work more
 than by being reviewed. A reviewer who has had to explain why an
 analysis is unconvincing writes more convincing analyses. When
 reviewing a
