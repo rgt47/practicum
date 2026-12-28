@@ -1246,6 +1246,15 @@ instructor's review. Grade milestone 11 with the same rubric.
 *Outstanding verification.* The schedule and rubric have not been
 used in a live course; the 0/2/3 weighting is a proposal.
 
+*Change of 2026-12-28.* The capstone was cut from ten weeks to five, to
+fit weeks 11 to 15 of the one-semester course. The peer review and the
+response to it (the former milestones 11 and 12) were dropped, and the
+talk became milestone 11. The model is now @sec-adni and not
+@sec-penguins. A request from Dr. X opens the part and the chapter.
+Students are advised to use a variant dataset, because the reorder has
+them read HF-HOME's result in week 10. The teaching notes above describe
+the earlier version.
+
 ### Tooling as of October 2026 (Appendix)
 
 *Sources.* As for @sec-ai-coding, from which this edition split

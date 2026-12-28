@@ -305,7 +305,8 @@ def main():
         # sibling of analysis/report), so each volume uses the project
         # library without a hand-set R_LIBS_USER, locally and in CI.
         for item in ['_pipeline.R', '_habits.md', '_penguins-request.md',
-                     '_adni-request.md', 'references.bib', 'apa.csl',
+                     '_adni-request.md', '_hfhome-request.md',
+                     'references.bib', 'apa.csl',
                      '_filters', 'images',
                      '.Rprofile']:
             s = REPORT / item
