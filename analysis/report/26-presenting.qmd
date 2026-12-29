@@ -6,7 +6,8 @@ finding as time runs out. The investigator leaves with a scatter plot in
 mind and tells the group what they had hoped to hear. This chapter
 prepares a five-minute talk that begins with the finding. It then
 prepares for the questions, where the investigator decides what to
-believe. The example is the penguins project of @sec-penguins.
+believe. The example is a study of liver disease and not the penguins
+project, so that you can plan your own talk first.
 
 ::: {.bookepigraph}
 ```{=latex}
@@ -41,13 +42,14 @@ pipeline_diagram('present')
 **Reading time.** About 20 minutes, or 35 with the section on longer
 talks, which belongs to Part II.
 
-**You'll need.** @sec-penguins, whose result the talk presents, and
-@sec-quarto, because the slides are a Quarto document. The code uses:
+**You'll need.** A finished analysis to present, and @sec-quarto,
+because the slides are a Quarto document. The code uses the two
+packages below. The data come from the `survival` package, which is
+included with R.
 
 ```r
 library(dplyr)
 library(ggplot2)
-library(palmerpenguins)
 ```
 
 **You'll be able to.**
@@ -94,85 +96,85 @@ analyses that is two sentences: the finding and its main limit.
 #| message: false
 library(dplyr)
 library(ggplot2)
-library(palmerpenguins)
 
-birds <- palmerpenguins::penguins |>
-  filter(!is.na(body_mass_g), !is.na(flipper_length_mm))
-fit <- lm(body_mass_g ~ 0 + species + species:flipper_length_mm,
-          data = birds)
-slope <- round(coef(fit)[4:6])
-names(slope) <- levels(birds$species)
-slope
+staged <- survival::pbc |>
+  filter(!is.na(stage)) |>
+  mutate(stage = factor(stage))
+middle <- tapply(staged$bili, staged$stage, median)
+middle
 ```
 
 ```{r}
 #| label: presenting-guard
 #| include: false
-# 'about 30 to 55 grams' for the three slopes; 'steepest in Gentoos';
-# '342 adults'; every interval excludes zero ('in all three species')
+# '412 patients'; six with no recorded stage; 'about three times';
+# the median rises at every stage
 stopifnot(
-  nrow(birds) == 342,
-  min(slope) >= 28, min(slope) <= 35, max(slope) == 55,
-  names(which.max(slope)) == 'Gentoo',
-  all(confint(fit)[4:6, 1] > 0),
-  # exercise 1: Gentoos were the heaviest species on average
-  names(which.max(tapply(birds$body_mass_g, birds$species, mean))) ==
-    'Gentoo'
+  nrow(survival::pbc) == 418, nrow(staged) == 412,
+  !anyNA(staged$bili), !anyDuplicated(staged$id),
+  round(middle[['4']] / middle[['1']]) == 3,
+  all(diff(middle) > 0),
+  # exercise 1: stage 3 was the most common
+  names(which.max(table(staged$stage))) == '3'
 )
 ```
 
-For the penguins project the two sentences are:
+The file describes patients with primary biliary cholangitis, a disease
+of the liver. Bilirubin is a substance in the blood that rises when the
+liver works poorly. Disease stage runs from 1, the earliest, to 4, the
+most advanced. Suppose that a liver specialist, Dr. H, asks how
+bilirubin differs by stage. Dr. H is fictional. The two sentences are:
 
-> In all three species, birds with longer flippers were heavier, by
-> about 30 to 55 grams for each millimeter. These birds were a planned
-> sample, so the data cannot show whether the populations are changing.
+> Patients at the most advanced stage had about three times the typical
+> bilirubin of patients at the earliest stage. Each patient was measured
+> once, so the data cannot show how bilirubin changes in one person.
 
-The spoken version rounds more than the memo does. The memo gives three
-slopes with their confidence intervals, and the listener can read them
-later. Rounding for speech is safe when the rounded numbers support the
+The spoken version rounds more than the memo does. The memo gives the
+four medians with their confidence intervals, and the listener can read
+them later. Rounding for speech is safe when the rounded numbers support the
 same conclusion as the exact ones.
 
 ::: {.callout-warning title='Pitfall'}
-**A simplified sentence can become a false one.** 'Penguins get heavier
-as their flippers grow' is shorter and easier to say. It is also a
-different claim, about one bird changing over time. Each bird here was
-measured as an adult, and the file does not follow birds. Keep the verb
-that the design supports, even aloud (Habit 11).
+**A simplified sentence can become a false one.** 'Bilirubin rises as
+the disease advances' is shorter and easier to say. It is also a
+different claim, about one patient changing over time. This file has one
+measurement for each patient. Keep the verb that the design supports,
+even aloud (Habit 11).
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
 **Question.** Should the *p*-value be one of the two sentences?
 
-**Answer.** No. Dr. Y needs the size of the difference in grams, since
-the purpose is a baseline. A *p*-value says how surprising the data
-would be if there were no association. Nobody in the room doubts that
-bigger birds weigh more. Keep it in the report for the reader who
+**Answer.** No. Dr. H asked how bilirubin differs, so the answer is the
+size of the difference. A *p*-value says how surprising the data would
+be if there were no association. Nobody in the room doubts that
+bilirubin is related to stage. Keep it in the report for the reader who
 looks for it.
 :::
 
 ## Five minutes, four slides {#sec-presenting-structure}
 
-The order of the work is not the order of the talk. The work ran from
+The order of the work is not the order of the talk. The work runs from
 request to file to model to finding. The talk begins with the finding.
 
 | Minutes | Slide | What you say |
 |:--|:-----|:------|
-| 0:00 to 1:00 | The finding | The question Dr. Y agreed to, and the answer to it |
+| 0:00 to 1:00 | The finding | The question the investigator agreed to, and the answer to it |
 | 1:00 to 2:30 | The evidence | One figure: what the axes are, what one point is, and what to notice |
-| 2:30 to 4:00 | The limits | How the birds were chosen, what was left out, and what the data cannot show |
-| 4:00 to 5:00 | The request | What you want Dr. Y to do next |
+| 2:30 to 4:00 | The limits | How the data were collected, what was left out, and what the data cannot show |
+| 4:00 to 5:00 | The request | What you want the investigator to do next |
 
 : A five-minute talk. The times are the authors' suggestion.
 {#tbl-presenting-structure}
 
-The limits get as much time as the evidence, on purpose. The original
-request rested on a misreading of the file. If the limits are rushed,
-Dr. Y may leave with the same misreading.
+The limits get as much time as the evidence, on purpose. A request often
+rests on a misreading of the file. If the limits are rushed, the
+investigator may leave with the same misreading.
 
 Two things are missing from the table. There is no slide on data
 cleaning and no slide on methods. One sentence during the evidence
-covers both: 'These are 342 adults, two from each study nest, and I
-fitted one line to each species.' Prepare backup slides for the rest,
+covers both: 'These are the 412 patients with a recorded stage, and I
+compared the median at each stage.' Prepare backup slides for the rest,
 and show one only if a question calls for it.
 
 ::: {.callout-note collapse='true' title='Check'}
@@ -198,10 +200,10 @@ four titles should give the whole argument.
 
 | Topic title | Title that states the point |
 |:---|:-------|
-| Introduction | In every species, birds with longer flippers were heavier |
-| Results | The difference was largest in Gentoos |
-| Limitations | These birds are a sample, so they cannot show population change |
-| Next steps | We need the colony counts, and sex recorded for every bird |
+| Introduction | Bilirubin was higher at more advanced stages |
+| Results | The stage 4 median was about three times the stage 1 median |
+| Limitations | One measurement per patient cannot show change over time |
+| Next steps | We need repeated measurements to study change |
 
 : Topic titles and titles that state the point, for the same four
 slides. {#tbl-presenting-titles}
@@ -214,26 +216,26 @@ labels in place of a legend. Show only what you will mention.
 
 ```{r}
 #| label: fig-presenting-slide
-#| fig-cap: "The figure for the talk: body mass against flipper length,
-#|   one panel for each species, with the fitted line and its slope."
-#| fig-alt: "Three scatter plots side by side, one for each penguin
-#|   species, of body mass in kilograms against flipper length in
-#|   millimeters. A fitted line rises in each panel. The slopes in the
-#|   panel titles are 33 grams per millimeter for Adelie, 35 for
-#|   Chinstrap, and 55 for Gentoo, whose line is the steepest."
+#| fig-cap: "The figure for the talk: bilirubin by disease stage, with
+#|   the median of each stage marked and labeled."
+#| fig-alt: "Four columns of gray points, one for each disease stage,
+#|   showing bilirubin in milligrams per deciliter on a log scale. A
+#|   large labeled point marks each median, 0.80 at stage 1, 0.95 at
+#|   stage 2, 1.30 at stage 3, and 2.55 at stage 4."
 #| fig-scap: "The figure for the five-minute talk"
-#| fig-width: 7.5
-#| fig-height: 3.6
-panel <- paste0(names(slope), '\n', slope, ' g per mm')
-names(panel) <- names(slope)
+#| fig-width: 6.5
+#| fig-height: 3.8
+medians <- data.frame(stage = names(middle), bili = c(middle))
 
-ggplot(birds, aes(flipper_length_mm, body_mass_g / 1000)) +
-  geom_point(alpha = 0.35, size = 1.8) +
-  geom_smooth(method = 'lm', formula = y ~ x, se = FALSE,
-              linewidth = 1.5, color = '#0072B2') +
-  facet_wrap(~ species, labeller = labeller(species = panel)) +
-  scale_x_continuous(breaks = c(180, 200, 220)) +
-  labs(x = 'Flipper length (mm)', y = 'Body mass (kg)') +
+ggplot(staged, aes(stage, bili)) +
+  geom_point(alpha = 0.25, size = 1.8,
+             position = position_jitter(width = 0.12, height = 0,
+                                        seed = 1)) +
+  geom_point(data = medians, color = '#D55E00', size = 5) +
+  geom_text(data = medians, aes(label = sprintf('%.2f', bili)),
+            color = '#A03C00', size = 6, nudge_x = 0.42) +
+  scale_y_log10() +
+  labs(x = 'Disease stage', y = 'Bilirubin (mg/dL)') +
   theme_minimal(base_size = 16) +
   theme(panel.grid.minor = element_blank())
 ```
@@ -241,13 +243,8 @@ ggplot(birds, aes(flipper_length_mm, body_mass_g / 1000)) +
 ```{r}
 #| label: presenting-figure-guard
 #| include: false
-# The alt text types the three slopes. Fitting each panel separately,
-# as geom_smooth() does, gives the same slopes as the model.
-by_panel <- vapply(split(birds, birds$species), \(d) {
-  coef(lm(body_mass_g ~ flipper_length_mm, data = d))[[2]]
-}, numeric(1))
-stopifnot(identical(unname(slope), c(33, 35, 55)),
-          isTRUE(all.equal(unname(by_panel), unname(coef(fit)[4:6]))))
+# The alt text types the four medians.
+stopifnot(isTRUE(all.equal(unname(c(middle)), c(0.80, 0.95, 1.30, 2.55))))
 ```
 
 Introduce a figure in a fixed order. Say what the horizontal axis is,
@@ -273,7 +270,7 @@ file. Save the example below as `talk.qmd` (display-only).
 
 ````markdown
 ---
-title: 'Body mass and flipper length in three penguin species'
+title: 'Bilirubin and disease stage'
 format:
   revealjs:
     embed-resources: true
@@ -282,33 +279,28 @@ execute:
 ---
 
 ```{{r}}
-penguins_clean <- readr::read_csv(
-  'data/derived/penguins_clean.csv',
-  show_col_types = FALSE
-)
-fit <- lm(body_mass_g ~ 0 + species + species:flipper_length_mm,
-          data = penguins_clean)
-slope <- round(coef(fit)[4:6])
+staged <- subset(survival::pbc, !is.na(stage))
+middle <- tapply(staged$bili, staged$stage, median)
 ```
 
-## In every species, birds with longer flippers were heavier
+## Bilirubin was higher at more advanced stages
 
-By `{{r}} min(slope)` to `{{r}} max(slope)` grams per millimeter
+Stage 1: `{{r}} middle[['1']]` mg/dL. Stage 4: `{{r}} middle[['4']]` mg/dL
 
 ::: {.notes}
 Say the agreed question first, then this sentence.
 :::
 
-## The difference was largest in Gentoos
+## The stage 4 median was about three times the stage 1 median
 
 (the figure chunk)
 
-## These birds are a sample, so they cannot show population change
+## One measurement per patient cannot show change over time
 
-- The team planned the number of nests in each season
-- The file has no climate measurement
+- Each patient appears once in the file
+- Six patients have no recorded stage and were left out
 
-## We need the colony counts, and sex recorded for every bird
+## We need repeated measurements to study change
 ````
 
 Each second-level heading starts a new slide. Text inside `.notes`
@@ -320,18 +312,18 @@ does not depend on a network connection.
 Ask a model to test the slide titles, not to write the talk.
 
 > **Context.** Below are the four slide titles of a five-minute talk to
-> an ecologist, and the question we agreed to answer. The data are
-> body measurements of a planned sample of penguins.
+> a liver specialist, and the question we agreed to answer. The data are
+> one bilirubin measurement for each patient, with disease stage.
 >
 > **Constraints.** Use only the titles. Do not add facts about
-> penguins or climate. Do not rewrite the titles.
+> bilirubin or liver disease. Do not rewrite the titles.
 >
 > **Criteria.** State in two sentences what a listener who read only
 > the titles would conclude. Then list any conclusion a listener might
 > draw that the titles do not support.
 
-*Failure mode.* Models add background knowledge, such as the effect of
-warming on sea ice, and present it as a conclusion of the talk. *Check.*
+*Failure mode.* Models add background knowledge, such as how the disease
+progresses, and present it as a conclusion of the talk. *Check.*
 Compare the two sentences with the intake document. If the model's
 summary differs from your finding, revise the titles yourself. The
 prompt contains no data, so it may go to any approved tool
@@ -341,31 +333,30 @@ prompt contains no data, so it may go to any approved tool
 ### Exercises
 
 1. Rewrite each topic title as a sentence that states the point, for a
-   talk on the penguins data: 'Methods', 'Species differences',
+   talk on the bilirubin data: 'Methods', 'Stage differences',
    'Missing data'.
 
 ::: {.callout-note collapse='true' title='Solution'}
-Possible titles are: 'We measured two adults at each study nest';
-'Gentoos were the heaviest species on average'; and 'Two birds were
-never measured, and nine have no recorded sex'. Each one is a sentence
-that could be false, which is a useful test. 'Species differences'
-cannot be false, so it makes no claim. Whether the third slide belongs
+Possible titles are: 'Each patient was measured once'; 'Median bilirubin
+was higher at each later stage'; and 'Six of the 418 patients have no
+recorded stage'. Each one is a sentence that could be false, which is a
+useful test. 'Stage differences' cannot be false, so it makes no claim. Whether the third slide belongs
 in a five-minute talk is a separate decision. It is probably a backup
 slide.
 :::
 
-2. The slides below come from a five-minute talk on this project. Choose
-   four, put them in order, and say where the others go: (a) the
-   research team's field site, (b) how the raw file was cleaned, (c)
-   the figure, (d) the regression output, (e) the finding in one
-   sentence, (f) what the data cannot show, (g) the four diagnostic
-   plots, (h) what we ask Dr. Y to do.
+2. The slides below come from a five-minute talk on this study. Choose
+   four, put them in order, and say where the others go: (a) the clinic
+   where the patients were seen, (b) how the raw file was cleaned, (c)
+   the figure, (d) the table of medians and intervals, (e) the finding
+   in one sentence, (f) what the data cannot show, (g) the same figure
+   without the largest values, (h) what we ask Dr. H to do.
 
 ::: {.callout-note collapse='true' title='Solution'}
 The four slides are (e), (c), (f), and (h), in that order. Slides (b),
 (d), and (g) become backup slides, because each answers a question that
-Dr. Y might ask. Slide (a) is cut. Dr. Y knows the field site better
-than you do. If two minutes remain in rehearsal, use them for a slower
+Dr. H might ask. Slide (a) is cut. Dr. H knows the clinic better than
+you do. If two minutes remain in rehearsal, use them for a slower
 explanation of the figure and not for a fifth slide.
 :::
 
@@ -383,80 +374,76 @@ uncertain.
 
 | Kind of question | What to do | Example |
 |:---|:-----|:------|
-| The data answer it | Answer, then one number | 'Yes, in all three species. The difference is largest in Gentoos.' |
-| The data cannot answer it | Say so, give the reason, and name what could | 'These data cannot say. The team chose how many nests to sample. Colony counts could.' |
+| The data answer it | Answer, then one number | 'Yes. The medians were 0.80 at stage 1 and 2.55 at stage 4.' |
+| The data cannot answer it | Say so, give the reason, and name what could | 'These data cannot say. Each patient was measured once. Repeated measurements could.' |
 | You do not know | Say so, and give a date | 'I have not checked that. I will send you the answer by Friday.' |
-| It goes beyond the agreed work | Say that it is new work, and offer to discuss it | 'That needs a longer series and a climate record. Shall we plan it as a new project?' |
-| You did not understand it | Restate it and ask | 'Do you mean the difference between species, or within one?' |
+| It goes beyond the agreed work | Say that it is new work, and offer to discuss it | 'That needs patients followed over time. Shall we plan it as a new project?' |
+| You did not understand it | Restate it and ask | 'Do you mean between patients, or over time in one patient?' |
 
 : Five kinds of question. {#tbl-presenting-questions}
 
 ### Under pressure
 
 An investigator may repeat a question in the hope of a different
-answer. 'But surely the Gentoos are increasing?' has the same answer as
-'So are the populations changing?'. Give the same answer in the same
+answer. 'But surely it rises in each patient?' has the same answer as
+'So does bilirubin rise as the disease advances?'. Give the same answer in the same
 words, and then name what would settle it. A softer second answer, such
 as 'it does look that way', withdraws the first one. It is also the
-sentence Dr. Y will repeat.
+sentence Dr. H will repeat.
 
-Agreement is still possible on what is true. The file does have more
-Gentoo rows in the last season than in the first. The answer can begin
-there: 'There are more Gentoos in the file. That is how many the team
-sampled, and it does not tell us how many were on the island.'
+Agreement is still possible on what is true. Patients at later stages
+did have higher values. The answer can begin there: 'Patients at stage 4
+had higher values. They are different people from the patients at stage
+1, so this does not tell us how one patient changes.'
 
 ### Exercises
 
 3. Write a reply of no more than three sentences to each question.
 
-   (a) 'Can I say in my talk that Gentoos are heavier because of their
-   flippers?'
+   (a) 'Can I say in my talk that the liver damage caused the higher
+   bilirubin?'
    (b) 'What is the *p*-value?'
-   (c) 'Is a 5,000 gram Gentoo with a 215 mm flipper overweight?'
+   (c) 'My patient is at stage 2 and has a bilirubin of 3 mg/dL. Is that
+   unusual?'
 
 ::: {.callout-note collapse='true' title='Solution'}
 ```{r}
 #| label: soln-26-3
-gentoo_215 <- data.frame(species = 'Gentoo',
-                         flipper_length_mm = 215)
-round(predict(fit, gentoo_215, interval = 'prediction'), -1)
+stage_2 <- staged$bili[staged$stage == '2']
+round(100 * mean(stage_2 >= 3))
 ```
 
 ```{r}
 #| label: soln-26-3-guard
 #| include: false
-# 'about 5,000 g'; 'within the range we would expect'
-local({
-  p <- predict(fit, gentoo_215, interval = 'prediction')
-  stopifnot(abs(p[, 'fit'] - 5000) < 100,
-            p[, 'lwr'] < 5000, p[, 'upr'] > 5000)
-})
+# 'about one in five'
+stopifnot(abs(mean(stage_2 >= 3) - 0.2) < 0.03)
 ```
 
-(a) 'I would not say 'because'. Gentoos are larger birds, and both the
-flippers and the weight reflect that. You can say that heavier birds had
-longer flippers in every species.'
+(a) 'I would not say 'caused'. These data show that patients at later
+stages had higher values. The reason has to come from other evidence
+about the disease.'
 
-(b) 'It is very small for all three species, and it is in the report.
-The more useful number is the size of the difference, about 30 to 55
-grams for each millimeter.'
+(b) 'It is very small, and it is in the report. The more useful number
+is the size of the difference. The typical value at stage 4 was about
+three times the value at stage 1.'
 
-(c) 'No, it is typical. The model predicts about
-`r format(round(predict(fit, gentoo_215), -2), big.mark = ',')` grams
-for a Gentoo with that flipper length. I can tell you what is typical
-in this sample, but not what is healthy.'
+(c) 'It is above the median, but it is not rare. About one in five
+patients at stage 2 in this file had a value of 3 or higher. I can tell
+you what was common in this file, but not what it means for your
+patient.'
 
-The third reply uses a prediction interval, the range expected for one
-bird, and not the confidence interval for the slope. It also separates
-'typical', which the data support, from 'overweight', which they do not.
+The third reply describes the spread of individual patients and not the
+uncertainty in the median. It also separates 'common in this file', which
+the data support, from a clinical judgment, which they do not.
 :::
 
 ::: {.callout-note collapse='true' title='Check'}
 **Question.** You give an answer in the meeting and realize that evening
 that it was wrong. What do you do?
 
-**Answer.** Write to Dr. Y the same evening. Give the answer you gave,
-the correct one, and whether it changes the finding. Dr. Y may be about
+**Answer.** Write to Dr. H the same evening. Give the answer you gave,
+the correct one, and whether it changes the finding. Dr. H may be about
 to repeat the wrong one to a group. A prompt correction also shows that
 your other answers can be relied on.
 :::
@@ -473,8 +460,8 @@ reading, and a sentence that looks clear can be hard to say.
    first minute.
 4. Give it to someone outside the project. Ask them to say back the
    finding and its limit.
-5. Have them ask the three questions in @tbl-penguins-questions, in any
-   order.
+5. Have them ask one question of each of the first three kinds in
+   @tbl-presenting-questions, in any order.
 
 Memorize the first sentence and the last. Speak the rest from the slide
 titles. Before the meeting, confirm that the slides open on the machine
@@ -482,17 +469,17 @@ you will use, and carry a PDF copy.
 
 ## How the talk is graded {#sec-presenting-rubric}
 
-In a course, the instructor plays Dr. Y and grades the talk with
-@tbl-presenting-rubric. A reader working alone can use it on a
+In a course, the instructor plays the investigator and grades the talk
+with @tbl-presenting-rubric. A reader working alone can use it on a
 recording.
 
 | Criterion | Strong | Weak |
 |:--|:------|:------|
 | Finding | Stated in the first minute, in one sentence, with its unit | Comes last, or has to be inferred from the figure |
-| Fidelity | The verb and the claim match the report | Says 'effect' or 'growth', or claims population change |
+| Fidelity | The verb and the claim match the report | Says 'effect' or 'growth', or claims more than the design supports |
 | Figure | Readable from the back; axes are explained before the pattern | Copied from the report, with small text or a crowded legend |
-| Limits | Says how the birds were chosen and what the data cannot show | Lists limits without saying what they rule out |
-| Request | Ends with something Dr. Y can do | Ends with 'any questions?' and nothing else |
+| Limits | Says how the data were collected and what they cannot show | Lists limits without saying what they rule out |
+| Request | Ends with something the investigator can do | Ends with 'any questions?' and nothing else |
 | Questions | Direct, short, and the same under pressure | Long, defensive, or softened when the question is repeated |
 | Time | Within five minutes | Runs over, or cuts the limits to finish |
 
@@ -744,7 +731,7 @@ reply is correct, so check the plan before the meeting.
 
 ## Cumulative practice
 
-6. *Cumulative (uses @sec-penguins and @sec-quarto).* Build `talk.qmd`
+6. *Cumulative (uses @sec-quarto).* Build `talk.qmd`
    for your own penguins project. Compute every number from your derived
    dataset. Then change one bird's body mass in a copy of the data,
    render again, and confirm that the slides change.

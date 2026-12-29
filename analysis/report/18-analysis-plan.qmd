@@ -47,7 +47,7 @@ pipeline_diagram('engage')
 ```
 
 ::: {.callout-note title='In this chapter'}
-**Reading time.** About 25 minutes, or 40 with the optional sections.
+**Reading time.** About 30 minutes, or 45 with the optional sections.
 
 **You'll need.** @sec-git-solo for commits and tags,
 @sec-missing for missing-data mechanisms and sensitivity analysis,
@@ -59,6 +59,7 @@ code uses base R's `stats` package and:
 library(dplyr)
 library(ggplot2)
 library(pwr)
+library(survival)
 ```
 
 Optional: the in-house `zzpower` package (@sec-lab-software),
@@ -91,6 +92,8 @@ installed; the chapter is complete without it.
 - [Optional: preregistration, registered reports, and preprints](#sec-analysis-plan-prereg)
 - [Worked example: the HF-HOME SAP](#sec-analysis-plan-worked)
 - [Optional: the data management and sharing plan](#sec-federal-dmsp)
+- [Two methods for a plan with follow-up and
+  prediction](#sec-analysis-plan-methods)
 :::
 
 ::: {.callout-note collapse='true' title='Skip ahead?'}
@@ -1828,6 +1831,124 @@ error is discovered at publication, when changing it means
 renegotiating with the program officer.
 :::
 
+## Two methods for a plan with follow-up and prediction {#sec-analysis-plan-methods}
+
+The project at the end of this chapter needs two methods that a trial
+plan like HF-HOME's does not. The first counts people who leave before
+the end of follow-up. The second tests a prediction model on people it
+has not seen. This section gives enough of each to write the plan.
+
+| Term | Meaning |
+|:---|:------|
+| Censoring | Follow-up ends before the event is seen, so we know only that the event had not happened by the last visit |
+| Kaplan-Meier estimate | The proportion still free of the event over time. At each event time, it uses only the people still being followed. One minus this proportion is the risk |
+| Held-out data | People who were not used to fit the model, kept for testing it |
+| Cross-validation | Each part of the data takes a turn as the held-out part |
+| Area under the curve (AUC) | The chance that a person who had the event was given a higher predicted risk than a person who did not. The value 0.5 is no better than guessing |
+
+: Terms for follow-up and prediction. {#tbl-sap-methods}
+
+### Counting people who leave early {#sec-analysis-plan-censoring}
+
+The `lung` data in the `survival` package follow 228 patients with
+advanced lung cancer. We want the risk of death within one year. Some
+patients were still alive when their follow-up ended before one year.
+There are three ways to count them.
+
+```{r}
+#| label: sap-censoring
+library(survival)
+
+died <- lung$status == 2 & lung$time <= 365
+left_early <- lung$status == 1 & lung$time < 365
+km <- summary(survfit(Surv(time, status == 2) ~ 1, data = lung),
+              times = 365)
+
+round(100 * c(
+  counted_as_alive = mean(died),
+  left_out = sum(died) / sum(!left_early),
+  kaplan_meier = 1 - km$surv
+))
+round(100 * c(lower = 1 - km$upper, upper = 1 - km$lower))
+```
+
+```{r}
+#| label: sap-censoring-guard
+#| include: false
+# '228 patients', '42 patients', and the direction of both errors
+stopifnot(
+  nrow(lung) == 228, sum(left_early) == 42, sum(died) == 121,
+  mean(died) < 1 - km$surv, sum(died) / sum(!left_early) > 1 - km$surv
+)
+```
+
+Follow-up ended early for 42 patients. The first method assumes that all
+of them lived to one year, so its estimate is a lower limit. The second
+leaves them out, although they were known to be alive for part of the
+year. The Kaplan-Meier estimate counts each of them for as long as they
+were followed.
+
+The Kaplan-Meier estimate also rests on an assumption. The people who
+left must have had the same later risk as similar people who stayed. The
+data cannot confirm this. A plan should name the assumption and one
+sensitivity analysis that departs from it.
+
+### Testing a model on people it has not seen {#sec-analysis-plan-holdout}
+
+A model fits the people it was built from better than it fits new
+people. Its performance on the first group is therefore too optimistic.
+The example predicts low birth weight for 189 births, with the `birthwt`
+data from the `MASS` package. In ten-fold cross-validation we divide the
+births into ten parts. We fit the model to nine parts, predict the
+tenth, and repeat until every birth has a prediction from a model that
+did not use it.
+
+```{r}
+#| label: sap-holdout
+births <- transform(MASS::birthwt, race = factor(race))
+model <- low ~ age + lwt + race + smoke + ptl + ht + ui + ftv
+
+auc <- function(risk, event) {
+  gap <- outer(risk[event == 1], risk[event == 0], '-')
+  mean((gap > 0) + 0.5 * (gap == 0))
+}
+
+cross_validate <- function(data) {
+  fold <- sample(rep(1:10, length.out = nrow(data)))
+  risk <- numeric(nrow(data))
+  for (k in 1:10) {
+    held_out <- fold == k
+    fit <- glm(model, family = binomial, data = data[!held_out, ])
+    risk[held_out] <- predict(fit, data[held_out, ], type = 'response')
+  }
+  auc(risk, data$low)
+}
+
+same_births <- glm(model, family = binomial, data = births)
+set.seed(19)
+repeats <- replicate(50, cross_validate(births))
+round(c(same_births = auc(fitted(same_births), births$low),
+        cross_validated = mean(repeats)), 2)
+```
+
+```{r}
+#| label: sap-holdout-guard
+#| include: false
+# '189 births' and 'lower'
+stopifnot(nrow(births) == 189,
+          mean(repeats) < auc(fitted(same_births), births$low) - 0.04)
+```
+
+The second number is the average of 50 repeats, because each division
+into parts gives a slightly different answer. It is lower, and it is the
+one to report. The plan should name the method, the number of parts, and
+the measure of performance.
+
+Logistic regression needs a known outcome for each person. If people who
+left early are omitted from the model, the plan should say so. The
+predicted risks can then be too high, for the same reason that leaving
+them out raised the estimate above.
+
 ## Rules of thumb
 
 1. **Habit 5: pre-specify, then tag.** Write the estimand and the
@@ -1867,10 +1988,11 @@ Write the plan for the ADNI project, and tag it before you open the
 - Write `SAP/sap-v1.0.qmd` with the sections of @tbl-sap-sections that
   apply. The questions come from your intake document.
 - For the overall risk, say how people who left early are counted.
-  @tbl-adni-terms explains the Kaplan-Meier estimate in one row.
+  @sec-analysis-plan-censoring compares three ways to count them.
 - For the prediction model, list the predictors, all measured at
-  enrollment. Say how you will test the model on people it has not seen.
-  Ordinary logistic regression is enough.
+  enrollment. Say how you will test the model on people it has not seen,
+  as in @sec-analysis-plan-holdout. Ordinary logistic regression is
+  enough.
 - Name one sensitivity analysis and the assumption it departs from.
 - Commit the plan, tag it `sap-v1.0-locked`, and push the tag.
 
@@ -1882,6 +2004,7 @@ for a grant draft that is due on Friday. Write your reply.
 **Done when.** `git log` shows the tagged commit before any commit that
 reads a sealed file. A classmate can name, from the plan alone, the
 number you will report first. Compare your plan with @sec-adni-sap.
+In a course, wait until after your results talk.
 
 ## Cheat sheet
 
